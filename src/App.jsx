@@ -49,7 +49,7 @@ function SiteClosedOverlay() {
   )
 }
 
-const SITE_CLOSED = true
+const SITE_CLOSED = false
 
 export default function App() {
   if (SITE_CLOSED) return <SiteClosedOverlay />
