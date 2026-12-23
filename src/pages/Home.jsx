@@ -4,6 +4,7 @@ import { useStore } from '../context/StoreContext'
 import { useSite } from '../context/SiteContext'
 import { useAuth } from '../context/AuthContext'
 import Reveal from '../components/Reveal'
+import NewsPhoto from '../components/NewsPhoto'
 
 const SOCIAL_ICONS = {
   Instagram: <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 1.17.055 1.805.249 2.227.415.56.217.96.477 1.382.896.419.42.679.82.896 1.381.164.422.36 1.057.413 2.227.058 1.266.07 1.646.07 4.85s-.012 3.584-.07 4.85c-.054 1.17-.249 1.805-.413 2.227a3.7 3.7 0 0 1-.896 1.382 3.7 3.7 0 0 1-1.382.896c-.422.164-1.057.36-2.227.413-1.266.058-1.646.07-4.85.07s-3.584-.012-4.85-.07c-1.17-.054-1.805-.249-2.227-.413a3.7 3.7 0 0 1-1.381-.896 3.7 3.7 0 0 1-.896-1.382c-.164-.422-.36-1.057-.413-2.227C2.175 15.584 2.163 15.204 2.163 12s.012-3.584.07-4.85c.054-1.17.249-1.805.413-2.227a3.7 3.7 0 0 1 .896-1.381A3.7 3.7 0 0 1 4.923 2.648c.422-.164 1.057-.36 2.227-.413C8.416 2.175 8.796 2.163 12 2.163zm0-2.163C8.741 0 8.333.014 7.053.072 5.775.131 4.902.333 4.14.63a5.86 5.86 0 0 0-2.126 1.384A5.86 5.86 0 0 0 .63 4.14C.333 4.902.131 5.775.072 7.053.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.059 1.277.261 2.15.558 2.912a5.86 5.86 0 0 0 1.384 2.126 5.86 5.86 0 0 0 2.126 1.384c.763.297 1.635.499 2.912.558C8.333 23.986 8.741 24 12 24s3.668-.014 4.948-.072c1.277-.059 2.15-.261 2.912-.558a5.86 5.86 0 0 0 2.126-1.384 5.86 5.86 0 0 0 1.384-2.126c.297-.763.499-1.635.558-2.912C23.986 15.668 24 15.259 24 12s-.014-3.668-.072-4.948c-.059-1.277-.261-2.15-.558-2.912a5.86 5.86 0 0 0-1.384-2.126A5.86 5.86 0 0 0 19.86.63C19.098.333 18.225.131 16.948.072 15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 1 0 0 12.324 6.162 6.162 0 0 0 0-12.324zm0 10.162a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.406-11.845a1.44 1.44 0 1 0 0 2.881 1.44 1.44 0 0 0 0-2.881z"/></svg>,
@@ -18,6 +19,11 @@ const BRANCHES = [
   { icon: '🏐', name: 'Voleybol',       color: '#00B548', sub: 'Her Yaş Grubu' },
   { icon: '🏓', name: 'Masa Tenisi', color: '#004d20', sub: 'Bireysel & Takım' },
 ]
+
+const excerpt = (text, n) => !text ? '' : text.length > n ? text.slice(0, n).replace(/\s+\S*$/, '') + '…' : text
+const newsUrl = (n) => `/haberler?haber=${n.id}`
+// Başlık uzadıkça yazı küçülür
+const titleSize = (title = '') => title.length > 80 ? 'is-long' : title.length > 40 ? 'is-medium' : ''
 
 function useCountUp(target, duration = 1800) {
   const [val, setVal] = useState(0)
@@ -81,9 +87,11 @@ export default function Home() {
     ? latest.slice(0, 5).map(n => ({
         tag: n.category,
         title: n.title,
-        sub: n.content?.slice(0, 110) + (n.content?.length > 110 ? '...' : ''),
+        sub: excerpt(n.content, 110),
         btn: 'Haberi Oku',
         image: n.images?.[0] || n.image || null,
+        photo: !!(n.imageIds?.length || n.images?.length || n.image),
+        to: newsUrl(n),
       }))
     : settings.slides
 
@@ -99,66 +107,63 @@ export default function Home() {
     <div>
       {/* ── HERO SLIDER ─────────────────────────────── */}
       <div className="hero-slider" style={{ position: 'relative', overflow: 'hidden' }}>
-        {heroSlides.map((s, i) => (
-          <div key={i} className={`hero-slide${slide === i ? ' active' : leavingSlide === i ? ' leaving' : ''}`}>
-            {/* Animasyonlu / görselli arka plan */}
-            {s.image ? (
-              <>
-                <div className="hero-slide-bg floodlight-sweep" style={{ backgroundImage: `url(${s.image})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
-                <div style={{ position:'absolute', inset:0, background:'linear-gradient(100deg, rgba(0,40,15,.78) 0%, rgba(0,77,26,.45) 45%, rgba(0,0,0,.15) 100%)' }} />
-              </>
-            ) : (
-              <div className="hero-slide-bg animated-bg floodlight-sweep" />
-            )}
-            {/* Parçacık daireleri */}
-            <div style={{ position:'absolute', inset:0, overflow:'hidden', pointerEvents:'none' }}>
-              {[...Array(6)].map((_,j) => (
-                <div key={j} style={{
-                  position:'absolute', borderRadius:'50%',
-                  background:'rgba(255,255,255,.04)',
-                  width: [200,300,150,250,180,220][j],
-                  height: [200,300,150,250,180,220][j],
-                  top: ['10%','-10%','60%','30%','70%','5%'][j],
-                  left: ['5%','60%','75%','20%','45%','80%'][j],
-                  animation: `float ${[4,6,5,7,4.5,6.5][j]}s ease-in-out infinite`,
-                  animationDelay: `${j * .8}s`
-                }} />
-              ))}
-            </div>
-            {/* Logo - Fenerbahçe tarzı sağda büyük */}
-            {!logoError && effectiveLogo && (
-              <img src={effectiveLogo} alt="" onError={() => setLogoError(true)}
-                style={{ position:'absolute', right:'6%', top:'50%', transform:'translateY(-50%)',
-                  width:'clamp(200px,25vw,340px)', height:'clamp(200px,25vw,340px)',
-                  objectFit:'contain', opacity:.15, pointerEvents:'none',
-                  filter:'brightness(0) invert(1)',
-                  animation:'spin-slow 30s linear infinite' }} />
-            )}
-            {!s.image && <div className="hero-slide-overlay" />}
-            <div className="hero-slide-content" style={{ position:'relative', zIndex:2 }}>
-              <div className="hero-slide-tag">{s.tag}</div>
-              <h1 className="hero-slide-title" style={{ whiteSpace:'pre-line' }}>{s.title}</h1>
-              <p className="hero-slide-sub">{s.sub}</p>
-              <div style={{ display:'flex', gap:14, flexWrap:'wrap' }}>
-                <button className="btn btn-primary btn-ripple" style={{ fontSize:15, padding:'14px 32px', borderRadius:12 }}
-                  onClick={() => navigate('/haberler')}>{s.btn} →</button>
-                {!currentUser && (
-                  <button className="btn btn-outline" style={{ fontSize:15, padding:'14px 28px', borderRadius:12 }}
-                    onClick={() => navigate('/kayit')}>Üye Ol</button>
-                )}
-              </div>
-              {/* Floating stats chips */}
-              <div style={{ display:'flex', gap:20, marginTop:52, flexWrap:'wrap' }}>
-                {[['500+','Aktif Üye'],['4','Branş'],['1908','Kuruluş']].map(([n,l]) => (
-                  <div key={l} style={{ display:'flex', flexDirection:'column', gap:2 }}>
-                    <span style={{ fontFamily:'var(--font-display)', fontSize:28, color:'#fff', lineHeight:1 }}>{n}</span>
-                    <span style={{ fontSize:11, color:'rgba(255,255,255,.45)', letterSpacing:1.5, textTransform:'uppercase', fontWeight:600 }}>{l}</span>
+        {heroSlides.map((s, i) => {
+          const hasPhoto = s.photo || !!s.image
+          const open = () => navigate(s.to || '/haberler')
+          return (
+          <div key={i} className={`hero-slide${hasPhoto ? ' has-photo' : ''}${slide === i ? ' active' : leavingSlide === i ? ' leaving' : ''}`}>
+            {/* Arka plan: fotoğraf varsa aynı fotoğrafın bulanık hali, yoksa yeşil animasyon */}
+            {hasPhoto
+              ? <div className="hero-photo-backdrop" style={s.image ? { backgroundImage: `url(${s.image})` } : undefined} />
+              : <>
+                  <div className="hero-slide-bg animated-bg floodlight-sweep" />
+                  <div style={{ position:'absolute', inset:0, overflow:'hidden', pointerEvents:'none' }}>
+                    {[...Array(6)].map((_,j) => (
+                      <div key={j} style={{
+                        position:'absolute', borderRadius:'50%',
+                        background:'rgba(255,255,255,.04)',
+                        width: [200,300,150,250,180,220][j],
+                        height: [200,300,150,250,180,220][j],
+                        top: ['10%','-10%','60%','30%','70%','5%'][j],
+                        left: ['5%','60%','75%','20%','45%','80%'][j],
+                        animation: `float ${[4,6,5,7,4.5,6.5][j]}s ease-in-out infinite`,
+                        animationDelay: `${j * .8}s`
+                      }} />
+                    ))}
                   </div>
-                ))}
+                  {!logoError && effectiveLogo && (
+                    <img src={effectiveLogo} alt="" onError={() => setLogoError(true)} className="hero-logo" />
+                  )}
+                  <div className="hero-slide-overlay" />
+                </>
+            }
+            <div className="hero-slide-content">
+              <div className="hero-copy">
+                <div className="hero-slide-tag">{s.tag}</div>
+                <h1 className={`hero-slide-title ${titleSize(s.title)}`} title={s.title}>{s.title}</h1>
+                {s.sub && <p className="hero-slide-sub">{s.sub}</p>}
+                <div className="hero-actions">
+                  <button className="btn btn-primary btn-ripple" onClick={open}>{s.btn} →</button>
+                  {!currentUser && <button className="btn btn-outline" onClick={() => navigate('/kayit')}>Üye Ol</button>}
+                </div>
+                <div className="hero-facts">
+                  {[['500+','Aktif Üye'],['4','Branş'],['1908','Kuruluş']].map(([n,l]) => (
+                    <div key={l} style={{ display:'flex', flexDirection:'column', gap:2 }}>
+                      <span style={{ fontFamily:'var(--font-display)', fontSize:28, color:'#fff', lineHeight:1 }}>{n}</span>
+                      <span style={{ fontSize:11, color:'rgba(255,255,255,.6)', letterSpacing:1.5, textTransform:'uppercase', fontWeight:600 }}>{l}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
+              {hasPhoto && (
+                <div className="hero-photo" onClick={open}>
+                  {s.image && <img src={s.image} alt={s.title} />}
+                </div>
+              )}
             </div>
           </div>
-        ))}
+          )
+        })}
         <div className="hero-arrows">
           <button className="hero-arrow" onClick={() => goToSlide((slide - 1 + heroSlides.length) % heroSlides.length)}>‹</button>
           <button className="hero-arrow" onClick={() => goToSlide((slide + 1) % heroSlides.length)}>›</button>
@@ -217,25 +222,21 @@ export default function Home() {
             {/* Büyük ana haber */}
             {latest[0] && (
               <Reveal direction="left" style={{ gridRow:'span 2' }}>
-              <div className="news-card card-tilt card-shine" onClick={() => navigate('/haberler')}
+              <div className="news-card card-tilt card-shine" onClick={() => navigate(newsUrl(latest[0]))}
                 style={{ borderRadius:14, overflow:'hidden', border:'1px solid var(--border)', cursor:'pointer', height:'100%', background:'#fff', boxShadow:'0 4px 20px rgba(0,0,0,.06)' }}>
-                <div style={{ height:260, overflow:'hidden', position:'relative', background:'linear-gradient(135deg,var(--green-dark),var(--green))' }}>
+                <div className="home-lead-photo" style={{ overflow:'hidden', position:'relative', background:'linear-gradient(135deg,var(--green-dark),var(--green))' }}>
                   {(latest[0].images?.[0] || latest[0].image)
-                    ? <img src={latest[0].images?.[0] || latest[0].image} alt={latest[0].title}
-                        style={{ width:'100%', height:'100%', objectFit:'cover', transition:'transform .4s ease' }}
-                        onMouseOver={e => e.target.style.transform='scale(1.06)'}
-                        onMouseOut={e => e.target.style.transform='scale(1)'} />
+                    ? <NewsPhoto src={latest[0].images?.[0] || latest[0].image} alt={latest[0].title} />
                     : <div style={{ width:'100%', height:'100%', display:'flex', alignItems:'center', justifyContent:'center', fontSize:80, position:'relative' }}>
                         <span style={{ animation:'float 3s ease-in-out infinite' }}>{latest[0].icon}</span>
                         {effectiveLogo && !logoError && <img src={effectiveLogo} onError={() => setLogoError(true)} alt="" style={{ position:'absolute', right:20, bottom:10, width:60, height:60, objectFit:'contain', opacity:.12 }} />}
                       </div>
                   }
-                  <div style={{ position:'absolute', bottom:0, left:0, right:0, height:80, background:'linear-gradient(transparent,rgba(0,0,0,.5))' }} />
                   <span style={{ position:'absolute', top:12, left:12, background:'var(--green)', color:'#fff', fontSize:11, fontWeight:800, padding:'4px 10px', borderRadius:20, letterSpacing:.5 }}>{latest[0].category}</span>
                 </div>
                 <div style={{ padding:20 }}>
                   <div style={{ fontSize:18, fontWeight:800, lineHeight:1.35, marginBottom:10, color:'var(--text)' }}>{latest[0].title}</div>
-                  <div style={{ fontSize:13, color:'var(--text-muted)', lineHeight:1.7 }}>{latest[0].content?.slice(0,130)}...</div>
+                  <div style={{ fontSize:13, color:'var(--text-muted)', lineHeight:1.7 }}>{excerpt(latest[0].content, 130)}</div>
                   <div style={{ marginTop:14, fontSize:12, color:'var(--text-muted)', display:'flex', alignItems:'center', gap:6 }}>
                     <span>📅</span>{latest[0].date}
                   </div>
@@ -250,7 +251,7 @@ export default function Home() {
                 const thumb = n.images?.[0] || n.image
                 return (
                   <Reveal key={n.id} direction="right" delay={i * 0.14}>
-                  <div className="news-card card-shine" onClick={() => navigate('/haberler')}
+                  <div className="news-card card-shine" onClick={() => navigate(newsUrl(n))}
                     style={{ borderRadius:12, overflow:'hidden', border:'1px solid var(--border)', cursor:'pointer', display:'flex', background:'#fff', boxShadow:'0 2px 12px rgba(0,0,0,.05)', transition:'transform .3s ease, box-shadow .3s ease' }}
                     onMouseOver={e => { e.currentTarget.style.transform='translateY(-5px)'; e.currentTarget.style.boxShadow='0 12px 36px rgba(0,0,0,.1)' }}
                     onMouseOut={e => { e.currentTarget.style.transform=''; e.currentTarget.style.boxShadow='' }}>
@@ -279,12 +280,12 @@ export default function Home() {
                 const thumb = n.images?.[0] || n.image
                 return (
                   <Reveal key={n.id} direction="up" delay={i * 0.1}>
-                  <div className="news-card card-shine" onClick={() => navigate('/haberler')}
+                  <div className="news-card card-shine" onClick={() => navigate(newsUrl(n))}
                     style={{ borderRadius:12, overflow:'hidden', border:'1px solid var(--border)', cursor:'pointer', background:'#fff', transition:'transform .3s ease, box-shadow .3s ease' }}
                     onMouseOver={e => { e.currentTarget.style.transform='translateY(-6px)'; e.currentTarget.style.boxShadow='0 14px 40px rgba(0,0,0,.11)' }}
                     onMouseOut={e => { e.currentTarget.style.transform=''; e.currentTarget.style.boxShadow='' }}>
-                    <div style={{ height:120, background:'linear-gradient(135deg,var(--green-dark),var(--green))', display:'flex', alignItems:'center', justifyContent:'center', overflow:'hidden' }}>
-                      {thumb ? <img src={thumb} alt={n.title} style={{ width:'100%', height:'100%', objectFit:'cover' }} /> : <span style={{ fontSize:40 }}>{n.icon}</span>}
+                    <div style={{ height:160, background:'linear-gradient(135deg,var(--green-dark),var(--green))', display:'flex', alignItems:'center', justifyContent:'center', overflow:'hidden' }}>
+                      {thumb ? <NewsPhoto src={thumb} alt={n.title} /> : <span style={{ fontSize:40 }}>{n.icon}</span>}
                     </div>
                     <div style={{ padding:'12px 14px' }}>
                       <span style={{ background:'var(--green-pale)', color:'var(--green-dark)', fontSize:10, fontWeight:800, padding:'2px 7px', borderRadius:10 }}>{n.category}</span>
@@ -362,7 +363,7 @@ export default function Home() {
         {/* Dönen logo */}
         {!logoError && effectiveLogo && (
           <img src={effectiveLogo} alt="" onError={() => setLogoError(true)}
-            style={{ position:'absolute', right:'-5%', top:'50%', transform:'translateY(-50%)', width:'min(500px,55vw)', height:'auto', objectFit:'contain', opacity:.06, pointerEvents:'none', filter:'brightness(0) invert(1)', animation:'spin-slow 40s linear infinite' }} />
+            style={{ position:'absolute', right:'-5%', top:'50%', transform:'translateY(-50%)', width:'min(500px,55vw)', height:'auto', objectFit:'contain', opacity:.1, pointerEvents:'none', borderRadius:'50%', animation:'spin-slow 40s linear infinite' }} />
         )}
         <div style={{ position:'relative', zIndex:1 }}>
           <Reveal direction="up">

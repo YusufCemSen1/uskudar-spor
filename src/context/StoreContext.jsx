@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useState, useEffect } from 'react'
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react'
 import { doc, onSnapshot, setDoc, getDoc } from 'firebase/firestore'
 import { db } from '../firebase'
+import { createNews, editNews, removeNews, hydrate, loadImage, loadImages } from '../lib/newsStore'
 
 const StoreContext = createContext(null)
 
@@ -68,7 +69,9 @@ function fsSet(collection, docId, data) {
 }
 
 export function StoreProvider({ children }) {
-  const [news, setNews]         = useState(() => lsLoad('usk_news', DEFAULT_NEWS))
+  const [newsItems, setNewsItems] = useState(() => lsLoad('usk_news', DEFAULT_NEWS))
+  const [imagesVersion, setImagesVersion] = useState(0)
+  const news = useMemo(() => newsItems.map(hydrate), [newsItems, imagesVersion])
   const [products, setProducts] = useState(() => lsLoad('usk_products', DEFAULT_PRODUCTS))
   const [members, setMembers]   = useState(() => lsLoad('usk_members', DEFAULT_MEMBERS))
   const [contact, setContact]   = useState(() => lsLoad('usk_contact', DEFAULT_CONTACT))
@@ -79,7 +82,7 @@ export function StoreProvider({ children }) {
   // Firestore real-time listeners
   useEffect(() => {
     const subs = [
-      onSnapshot(doc(db, 'store', 'news'),     s => { if (s.exists()) { const d = s.data().items; setNews(d); lsSave('usk_news', d) } }),
+      onSnapshot(doc(db, 'store', 'news'),     s => { if (s.exists()) { const d = s.data().items; setNewsItems(d); lsSave('usk_news', d) } }),
       onSnapshot(doc(db, 'store', 'products'), s => { if (s.exists()) { const d = s.data().items; setProducts(d); lsSave('usk_products', d) } }),
       onSnapshot(doc(db, 'store', 'members'),  s => { if (s.exists()) { const d = s.data().items; setMembers(d); lsSave('usk_members', d) } }),
       onSnapshot(doc(db, 'store', 'contact'),  s => { if (s.exists()) { const d = s.data(); delete d._v; setContact(d); lsSave('usk_contact', d) } }),
@@ -90,10 +93,31 @@ export function StoreProvider({ children }) {
     return () => subs.forEach(u => u())
   }, [])
 
+  // Kapak fotoğraflarını en yeni haberden başlayarak sırayla getir
+  useEffect(() => {
+    let stopped = false
+    ;(async () => {
+      const covers = newsItems.map(n => n.imageIds?.[0]).filter(Boolean)
+      for (let i = 0; i < covers.length && !stopped; i += 5) {
+        await Promise.allSettled(covers.slice(i, i + 5).map(loadImage))
+        if (!stopped) setImagesVersion(v => v + 1)
+      }
+    })()
+    return () => { stopped = true }
+  }, [newsItems])
+
   // Haberler
-  const addNews    = (i) => { const updated = [{ ...i, id: Date.now(), published: true }, ...news]; setNews(updated); lsSave('usk_news', updated); fsSet('store', 'news', { items: updated }) }
-  const updateNews = (id, i) => { const updated = news.map(n => n.id === id ? { ...n, ...i } : n); setNews(updated); lsSave('usk_news', updated); fsSet('store', 'news', { items: updated }) }
-  const deleteNews = (id) => { const updated = news.filter(n => n.id !== id); setNews(updated); lsSave('usk_news', updated); fsSet('store', 'news', { items: updated }) }
+  // Kaydederken önce veritabanının onayını bekler; olmazsa hatayı çağırana iletir
+  const applyNews  = (items) => { setNewsItems(items); lsSave('usk_news', items) }
+  const addNews    = async (form) => applyNews(await createNews(form, DEFAULT_NEWS))
+  const updateNews = async (id, form) => applyNews(await editNews(id, form, DEFAULT_NEWS))
+  const deleteNews = async (item) => applyNews(await removeNews(item, DEFAULT_NEWS))
+  const loadNewsImages = async (item) => {
+    if (!item.imageIds) return item.images?.length ? item.images : (item.image ? [item.image] : [])
+    const images = await loadImages(item)
+    setImagesVersion(v => v + 1)
+    return images
+  }
 
   // Ürünler
   const addProduct    = (i) => { const updated = [{ ...i, id: Date.now(), rating: 0, reviewCount: 0 }, ...products]; setProducts(updated); lsSave('usk_products', updated); fsSet('store', 'products', { items: updated }) }
@@ -134,7 +158,7 @@ export function StoreProvider({ children }) {
 
   return (
     <StoreContext.Provider value={{
-      news, addNews, updateNews, deleteNews,
+      news, addNews, updateNews, deleteNews, loadNewsImages,
       products, addProduct, updateProduct, deleteProduct,
       members, addMember, updateMember, deleteMember,
       contact, updateContact,

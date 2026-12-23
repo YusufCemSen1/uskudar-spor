@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { useStore } from '../context/StoreContext'
 import { useSite } from '../context/SiteContext'
 import { useToast } from '../components/Toast'
+import { prepareNewsImage, saveErrorMessage } from '../lib/newsStore'
 
 const TABS = [
   { id: 'news',     label: '📰 Haberler' },
@@ -20,7 +21,7 @@ const POS_BASKETBALL = ['Pivot','Center','Forward','Guard','Point Guard']
 const PRODUCT_CATS = ['Giyim','Aksesuar','Ekipman','Hediyelik']
 
 function resizeImage(file, maxW = 800, maxH = 600, quality = 0.75) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = ev => {
       const img = new Image()
@@ -37,6 +38,7 @@ function resizeImage(file, maxW = 800, maxH = 600, quality = 0.75) {
         canvas.getContext('2d').drawImage(img, 0, 0, width, height)
         resolve(canvas.toDataURL('image/jpeg', quality))
       }
+      img.onerror = () => reject(new Error(`"${file.name}" açılamadı. JPG veya PNG olarak kaydedip tekrar deneyin.`))
       img.src = ev.target.result
     }
     reader.readAsDataURL(file)
@@ -73,12 +75,14 @@ function ImageUpload({ value, onChange, label = 'Fotoğraf Ekle', square = false
 }
 
 // ── HABERLER ─────────────────────────────────────────────────────────────────
-function MultiImageUpload({ images = [], onChange }) {
+function MultiImageUpload({ images = [], onChange, prepare = resizeImage }) {
   const ref = useRef()
+  const toast = useToast()
   const handleFile = async (e) => {
     const files = Array.from(e.target.files)
-    const results = await Promise.all(files.map(f => resizeImage(f)))
-    onChange([...images, ...results])
+    const results = await Promise.allSettled(files.map(f => prepare(f)))
+    results.filter(r => r.status === 'rejected').forEach(r => toast(r.reason.message, 'error'))
+    onChange([...images, ...results.filter(r => r.status === 'fulfilled').map(r => r.value)])
     e.target.value = ''
   }
   return (
@@ -107,27 +111,42 @@ function MultiImageUpload({ images = [], onChange }) {
 }
 
 function NewsTab() {
-  const { news, addNews, updateNews, deleteNews } = useStore()
+  const { news, addNews, updateNews, deleteNews, loadNewsImages } = useStore()
   const toast = useToast()
   const [editing, setEditing] = useState(null)
   const empty = { title: '', category: 'Futbol', icon: '📰', date: new Date().toISOString().slice(0,10), content: '', images: [], published: true }
   const [form, setForm] = useState(empty)
+  const [busy, setBusy] = useState(null) // 'save' ya da işlem yapılan haberin kimliği
 
   const openNew  = () => { setForm(empty); setEditing('new') }
-  const openEdit = (item) => {
-    // Eski 'image' alanını 'images' dizisine dönüştür
-    const images = item.images || (item.image ? [item.image] : [])
-    setForm({ ...item, images })
-    setEditing(item.id)
+  const openEdit = async (item) => {
+    if (busy) return
+    setBusy(item.id)
+    try {
+      setForm({ ...item, images: await loadNewsImages(item) })
+      setEditing(item.id)
+    } catch { toast('Haberin fotoğrafları yüklenemedi, tekrar deneyin.', 'error') }
+    setBusy(null)
   }
   const cancel   = () => { setEditing(null) }
 
-  const save = () => {
+  const save = async () => {
+    if (busy) return
     if (!form.title.trim()) { toast('Başlık zorunlu', 'error'); return }
-    const data = { ...form, image: form.images?.[0] || null }
-    if (editing === 'new') addNews(data); else updateNews(editing, data)
-    toast(editing === 'new' ? 'Haber eklendi ✓' : 'Güncellendi ✓')
-    cancel()
+    setBusy('save')
+    try {
+      if (editing === 'new') await addNews(form); else await updateNews(editing, form)
+      toast(editing === 'new' ? 'Haber eklendi ✓' : 'Güncellendi ✓')
+      cancel()
+    } catch (err) { toast(saveErrorMessage(err), 'error') }
+    setBusy(null)
+  }
+
+  const remove = async (item) => {
+    if (busy || !confirm('Silinsin mi?')) return
+    setBusy(item.id)
+    try { await deleteNews(item); toast('Silindi') } catch (err) { toast(saveErrorMessage(err), 'error') }
+    setBusy(null)
   }
 
   if (editing !== null) return (
@@ -139,10 +158,14 @@ function NewsTab() {
       <div style={{ display:'grid', gap:14 }}>
         <div>
           <div style={{ fontWeight:600, fontSize:13, marginBottom:8 }}>📷 Görseller (çoklu)</div>
-          <MultiImageUpload images={form.images || []} onChange={imgs => setForm(f => ({ ...f, images: imgs }))} />
+          <MultiImageUpload prepare={prepareNewsImage} images={form.images || []} onChange={imgs => setForm(f => ({ ...f, images: imgs }))} />
         </div>
-        <div className="form-group"><label className="form-label">Başlık *</label><input className="form-input" value={form.title} onChange={e => setForm(f => ({ ...f, title:e.target.value }))} /></div>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 80px 140px', gap:12 }}>
+        <div className="form-group"><label className="form-label">Başlık *</label><input className="form-input" value={form.title} onChange={e => setForm(f => ({ ...f, title:e.target.value }))} />
+          <div style={{ fontSize:12, marginTop:6, color: form.title.length > 70 ? '#b45309' : 'var(--text-muted)' }}>
+            {form.title.length > 70 ? `${form.title.length} karakter: uzun başlık ana sayfada küçük yazılır. Maç saati, yer gibi bilgileri İçerik alanına yazın.` : 'En iyi görünüm için 70 karaktere kadar kısa bir başlık yazın.'}
+          </div>
+        </div>
+        <div className="admin-news-row">
           <div className="form-group"><label className="form-label">Kategori</label>
             <select className="form-input" value={form.category} onChange={e => setForm(f => ({ ...f, category:e.target.value }))}>
               {[...BRANCHES,'Genel'].map(b => <option key={b}>{b}</option>)}
@@ -157,7 +180,7 @@ function NewsTab() {
           </div>
         </div>
         <div className="form-group"><label className="form-label">İçerik</label><textarea className="form-input form-textarea" style={{ height:120 }} value={form.content} onChange={e => setForm(f => ({ ...f, content:e.target.value }))} /></div>
-        <button className="btn btn-primary" onClick={save}>Kaydet</button>
+        <button className="btn btn-primary" onClick={save} disabled={!!busy}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
       </div>
     </div>
   )
@@ -179,8 +202,8 @@ function NewsTab() {
               <div style={{ fontSize:12, color:'var(--text-muted)' }}>{item.category} · {item.date} · {item.published ? '🟢 Yayında' : '🔴 Gizli'}</div>
             </div>
             <div style={{ display:'flex', gap:8, flexShrink:0 }}>
-              <button className="btn btn-secondary btn-sm" onClick={() => openEdit(item)}>Düzenle</button>
-              <button className="btn btn-sm" style={{ background:'#fee', color:'#c00' }} onClick={() => { if(confirm('Silinsin mi?')) { deleteNews(item.id); toast('Silindi') } }}>Sil</button>
+              <button className="btn btn-secondary btn-sm" disabled={!!busy} onClick={() => openEdit(item)}>{busy === item.id ? 'Bekleyin…' : 'Düzenle'}</button>
+              <button className="btn btn-sm" style={{ background:'#fee', color:'#c00' }} disabled={!!busy} onClick={() => remove(item)}>Sil</button>
             </div>
           </div>
         ))}
