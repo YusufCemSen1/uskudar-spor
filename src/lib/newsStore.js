@@ -92,6 +92,9 @@ export async function editNews(id, form, fallback) {
   return next
 }
 
+export const publishNews = (id, published, fallback) =>
+  saveList(items => items.map(n => n.id === id ? { ...n, published } : n), fallback)
+
 export async function removeNews(item, fallback) {
   const next = await saveList(items => items.filter(n => n.id !== item.id), fallback)
   removeImages(item.imageIds || [])

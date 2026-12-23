@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { useStore } from '../context/StoreContext'
 import { useSite } from '../context/SiteContext'
 import { useToast } from '../components/Toast'
+import { ConfirmProvider, useConfirm } from '../components/ConfirmDialog'
 import { prepareNewsImage, saveErrorMessage } from '../lib/newsStore'
 
 const TABS = [
@@ -111,8 +112,12 @@ function MultiImageUpload({ images = [], onChange, prepare = resizeImage }) {
 }
 
 function NewsTab() {
-  const { news, addNews, updateNews, deleteNews, loadNewsImages } = useStore()
+  const { news, addNews, updateNews, setNewsPublished, deleteNews, loadNewsImages } = useStore()
   const toast = useToast()
+  const ask = useConfirm()
+  const navigate = useNavigate()
+  const [search, setSearch] = useState('')
+  const [show, setShow] = useState('all') // all | live | hidden
   const [editing, setEditing] = useState(null)
   const empty = { title: '', category: 'Futbol', icon: '📰', date: new Date().toISOString().slice(0,10), content: '', images: [], published: true }
   const [form, setForm] = useState(empty)
@@ -143,11 +148,26 @@ function NewsTab() {
   }
 
   const remove = async (item) => {
-    if (busy || !confirm('Silinsin mi?')) return
+    if (busy || !await ask({ title: 'Bu haber silinsin mi?', name: item.title, image: item.image, text: 'Haber ve fotoğrafları siteden kalıcı olarak silinir, geri alınamaz. Sadece gizlemek için "Yayından kaldır"ı kullanabilirsiniz.' })) return
     setBusy(item.id)
-    try { await deleteNews(item); toast('Silindi') } catch (err) { toast(saveErrorMessage(err), 'error') }
+    try { await deleteNews(item); toast('Haber silindi ✓'); cancel() } catch (err) { toast(saveErrorMessage(err), 'error') }
     setBusy(null)
   }
+
+  const togglePublished = async (item) => {
+    if (busy) return
+    setBusy(item.id)
+    try {
+      await setNewsPublished(item.id, !item.published)
+      toast(item.published ? 'Haber yayından kaldırıldı' : 'Haber yayında ✓')
+    } catch (err) { toast(saveErrorMessage(err), 'error') }
+    setBusy(null)
+  }
+
+  const q = search.trim().toLocaleLowerCase('tr')
+  const visible = news.filter(n =>
+    (show === 'all' || (show === 'live') === !!n.published) &&
+    (!q || `${n.title} ${n.category}`.toLocaleLowerCase('tr').includes(q)))
 
   if (editing !== null) return (
     <div>
@@ -180,30 +200,46 @@ function NewsTab() {
           </div>
         </div>
         <div className="form-group"><label className="form-label">İçerik</label><textarea className="form-input form-textarea" style={{ height:120 }} value={form.content} onChange={e => setForm(f => ({ ...f, content:e.target.value }))} /></div>
-        <button className="btn btn-primary" onClick={save} disabled={!!busy}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
+        <div className="panel-form-actions">
+          <button className="btn btn-primary" onClick={save} disabled={!!busy}>{busy === 'save' ? 'Kaydediliyor…' : 'Kaydet'}</button>
+          <button className="btn btn-cancel" onClick={cancel} disabled={!!busy}>Vazgeç</button>
+          {editing !== 'new' && <button className="btn btn-delete" onClick={() => remove(news.find(n => n.id === editing) || form)} disabled={!!busy}>🗑 Haberi sil</button>}
+        </div>
       </div>
     </div>
   )
 
   return (
     <div>
-      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
-        <h3 style={{ margin:0 }}>Haberler ({news.length})</h3>
-        <button className="btn btn-primary btn-sm" onClick={openNew}>+ Yeni Haber</button>
+      <div className="panel-head">
+        <h3>Haberler ({news.length})</h3>
+        <button className="btn btn-primary" onClick={openNew}>+ Haber Ekle</button>
       </div>
-      <div style={{ display:'grid', gap:10 }}>
-        {news.map(item => (
-          <div key={item.id} style={{ display:'flex', gap:12, alignItems:'center', background:'#fff', border:'1px solid var(--border)', borderRadius:8, padding:12 }}>
-            <div style={{ width:56, height:56, borderRadius:6, overflow:'hidden', flexShrink:0, background:'var(--green-pale)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:24 }}>
-              {item.image ? <img src={item.image} style={{ width:'100%', height:'100%', objectFit:'cover' }} /> : item.icon}
+      <div className="panel-filter">
+        <input className="form-input" value={search} onChange={e => setSearch(e.target.value)} placeholder="Haber ara" aria-label="Haber ara" />
+        <select className="form-input" value={show} onChange={e => setShow(e.target.value)} aria-label="Duruma göre göster">
+          <option value="all">Tümü</option>
+          <option value="live">Yayında</option>
+          <option value="hidden">Gizli</option>
+        </select>
+      </div>
+      <div className="panel-list">
+        {visible.length === 0 && <div style={{ textAlign:'center', padding:32, color:'var(--text-muted)' }}>{news.length ? 'Aramanıza uyan haber yok.' : 'Henüz haber yok. "Haber Ekle" ile ilk haberi girin.'}</div>}
+        {visible.map(item => (
+          <div key={item.id} className="panel-row" aria-busy={busy === item.id}>
+            <div className="panel-thumb">{item.image ? <img src={item.image} alt="" /> : (item.icon || '📰')}</div>
+            <div className="panel-info">
+              <div className="panel-title" title={item.title}>{item.title}</div>
+              <div className="panel-meta">
+                <span className={`panel-badge${item.published ? ' is-live' : ''}`}>{item.published ? 'Yayında' : 'Gizli'}</span>
+                {item.category} · {item.date}
+                {item.published && <button className="panel-link" onClick={() => navigate(`/haberler?haber=${item.id}`)}>Sitede gör</button>}
+              </div>
             </div>
-            <div style={{ flex:1, minWidth:0 }}>
-              <div style={{ fontWeight:700, fontSize:14, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{item.title}</div>
-              <div style={{ fontSize:12, color:'var(--text-muted)' }}>{item.category} · {item.date} · {item.published ? '🟢 Yayında' : '🔴 Gizli'}</div>
-            </div>
-            <div style={{ display:'flex', gap:8, flexShrink:0 }}>
-              <button className="btn btn-secondary btn-sm" disabled={!!busy} onClick={() => openEdit(item)}>{busy === item.id ? 'Bekleyin…' : 'Düzenle'}</button>
-              <button className="btn btn-sm" style={{ background:'#fee', color:'#c00' }} disabled={!!busy} onClick={() => remove(item)}>Sil</button>
+            <div className="panel-actions">
+              <button className="btn btn-secondary btn-sm" disabled={!!busy} onClick={() => openEdit(item)}>Düzenle</button>
+              <button className="btn btn-cancel btn-sm" disabled={!!busy} onClick={() => togglePublished(item)}>{item.published ? 'Yayından kaldır' : 'Yayınla'}</button>
+              <button className="btn btn-delete btn-sm" disabled={!!busy} onClick={() => remove(item)}>🗑 Sil</button>
             </div>
           </div>
         ))}
@@ -216,6 +252,7 @@ function NewsTab() {
 function ProductsTab() {
   const { products, addProduct, updateProduct, deleteProduct } = useStore()
   const toast = useToast()
+  const ask = useConfirm()
   const [editing, setEditing] = useState(null)
   const empty = { name:'', desc:'', icon:'📦', price:'', discountPrice:'', stock:'', category:'Giyim', images:[], sizes:[], colors:[] }
   const [form, setForm] = useState(empty)
@@ -273,23 +310,23 @@ function ProductsTab() {
     <div>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
         <h3 style={{ margin:0 }}>Ürünler ({products.length})</h3>
-        <button className="btn btn-primary btn-sm" onClick={openNew}>+ Yeni Ürün</button>
+        <button className="btn btn-primary" onClick={openNew}>+ Ürün Ekle</button>
       </div>
-      <div style={{ display:'grid', gap:10 }}>
+      <div className="panel-list">
         {products.map(item => (
-          <div key={item.id} style={{ display:'flex', gap:12, alignItems:'center', background:'#fff', border:'1px solid var(--border)', borderRadius:8, padding:12 }}>
+          <div key={item.id} className="panel-row">
             <div style={{ width:56, height:56, borderRadius:6, overflow:'hidden', flexShrink:0, background:'var(--green-pale)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:24 }}>
               {(item.images?.[0] || item.image) ? <img src={item.images?.[0] || item.image} style={{ width:'100%', height:'100%', objectFit:'cover' }} /> : item.icon}
             </div>
-            <div style={{ flex:1, minWidth:0 }}>
+            <div className="panel-info">
               <div style={{ fontWeight:700, fontSize:14 }}>{item.name}</div>
               <div style={{ fontSize:12, color:'var(--text-muted)' }}>
                 {item.discountPrice ? <><span style={{ color:'var(--green)', fontWeight:700 }}>{item.discountPrice}₺</span> <span style={{ textDecoration:'line-through' }}>{item.price}₺</span></> : <span>{item.price}₺</span>} · Stok:{item.stock} · {item.category}
               </div>
             </div>
-            <div style={{ display:'flex', gap:8, flexShrink:0 }}>
+            <div className="panel-actions">
               <button className="btn btn-secondary btn-sm" onClick={() => openEdit(item)}>Düzenle</button>
-              <button className="btn btn-sm" style={{ background:'#fee', color:'#c00' }} onClick={() => { if(confirm('Silinsin mi?')) { deleteProduct(item.id); toast('Silindi') } }}>Sil</button>
+              <button className="btn btn-delete btn-sm" onClick={async () => { if (await ask({ title:'Bu ürün silinsin mi?', name:item.name, image:item.images?.[0] || item.image })) { deleteProduct(item.id); toast('Silindi') } }}>🗑 Sil</button>
             </div>
           </div>
         ))}
@@ -302,6 +339,7 @@ function ProductsTab() {
 function PlayersTab() {
   const { players, addTeam, updateTeam, deleteTeam, addPlayer, updatePlayer, deletePlayer } = useStore()
   const toast = useToast()
+  const ask = useConfirm()
   const [view, setView] = useState('teams')
   const [teamForm, setTeamForm] = useState({ branch:'Futbol', team:'' })
   const [playerForm, setPlayerForm] = useState({ name:'', number:'', position:'', age:'', image:null, bio:'', birthYear:'', nationality:'', height:'', weight:'', foot:'', achievements:[] })
@@ -327,19 +365,19 @@ function PlayersTab() {
     <div>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
         <h3 style={{ margin:0 }}>Takımlar ({players.length})</h3>
-        <button className="btn btn-primary btn-sm" onClick={() => { setTeamForm({ branch:'Futbol', team:'' }); setView('newteam') }}>+ Yeni Takım</button>
+        <button className="btn btn-primary" onClick={() => { setTeamForm({ branch:'Futbol', team:'' }); setView('newteam') }}>+ Takım Ekle</button>
       </div>
-      <div style={{ display:'grid', gap:10 }}>
+      <div className="panel-list">
         {players.map(t => (
-          <div key={t.id} style={{ display:'flex', gap:12, alignItems:'center', background:'#fff', border:'1px solid var(--border)', borderRadius:8, padding:14 }}>
-            <div style={{ flex:1 }}>
+          <div key={t.id} className="panel-row">
+            <div className="panel-info">
               <div style={{ fontWeight:700 }}>{t.team}</div>
               <div style={{ fontSize:12, color:'var(--text-muted)' }}>{t.branch} · {t.players?.length||0} oyuncu</div>
             </div>
-            <div style={{ display:'flex', gap:8 }}>
+            <div className="panel-actions">
               <button className="btn btn-secondary btn-sm" onClick={() => { setActiveTeamId(t.id); setView('teamdetail') }}>Kadroyu Gör</button>
               <button className="btn btn-secondary btn-sm" onClick={() => { setActiveTeamId(t.id); setTeamForm({ branch:t.branch, team:t.team }); setView('editteam') }}>Düzenle</button>
-              <button className="btn btn-sm" style={{ background:'#fee', color:'#c00' }} onClick={() => { if(confirm('Takım ve tüm oyuncular silinecek?')) { deleteTeam(t.id); toast('Silindi') } }}>Sil</button>
+              <button className="btn btn-delete btn-sm" onClick={async () => { if (await ask({ title:'Bu takım silinsin mi?', name:`${t.team} (${t.branch})`, text:'Takım ve içindeki bütün oyuncular silinir, geri alınamaz.' })) { deleteTeam(t.id); toast('Silindi') } }}>🗑 Sil</button>
             </div>
           </div>
         ))}
@@ -385,7 +423,7 @@ function PlayersTab() {
               <div style={{ fontSize:11, color:'var(--text-muted)', marginBottom:8 }}>{pl.position}{pl.age ? ` · ${pl.age} yaş` : ''}</div>
               <div style={{ display:'flex', gap:6, justifyContent:'center' }}>
                 <button className="btn btn-secondary btn-sm" onClick={() => { setActivePlayerId(pl.id); setPlayerForm({ bio:'', birthYear:'', nationality:'', height:'', weight:'', foot:'', achievements:[], ...pl }); setView('editplayer') }}>Düzenle</button>
-                <button className="btn btn-sm" style={{ background:'#fee', color:'#c00' }} onClick={() => { if(confirm('Silinsin mi?')) { deletePlayer(activeTeamId, pl.id); toast('Silindi') } }}>Sil</button>
+                <button className="btn btn-delete btn-sm" onClick={async () => { if (await ask({ title:'Bu oyuncu silinsin mi?', name:pl.name, image:pl.image })) { deletePlayer(activeTeamId, pl.id); toast('Silindi') } }}>🗑 Sil</button>
               </div>
             </div>
           </div>
@@ -454,6 +492,7 @@ function MembersTab() {
   const { members, updateMember, deleteMember } = useStore()
   const { users, setKongreMember } = useAuth()
   const toast = useToast()
+  const ask = useConfirm()
   const statusLabel = { active:'🟢 Aktif', pending:'🟡 Bekliyor', inactive:'🔴 Pasif' }
 
   const getAuthUser = (m) => users.find(u => u.email === m.email)
@@ -464,23 +503,23 @@ function MembersTab() {
       <div style={{ background:'var(--green-pale)', border:'1px solid var(--green)', borderRadius:10, padding:'10px 16px', marginBottom:16, fontSize:13, color:'var(--green-dark)' }}>
         🏛️ <strong>Kongre Üyesi</strong> atanan kullanıcılar mağazada <strong>%10 indirim</strong> kazanır.
       </div>
-      <div style={{ display:'grid', gap:10 }}>
+      <div className="panel-list">
         {members.map(m => {
           const authUser = getAuthUser(m)
           const isKongre = authUser?.role === 'kongre'
           return (
-            <div key={m.id} style={{ display:'flex', gap:12, alignItems:'center', background:'#fff', border:`1px solid ${isKongre ? 'var(--green)' : 'var(--border)'}`, borderRadius:8, padding:12 }}>
+            <div key={m.id} className="panel-row" style={isKongre ? { borderColor:'var(--green)' } : undefined}>
               <div style={{ width:40, height:40, borderRadius:'50%', background: isKongre ? 'var(--green)' : 'var(--green-pale)', display:'flex', alignItems:'center', justifyContent:'center', fontWeight:900, color: isKongre ? '#fff' : 'var(--green-dark)', flexShrink:0 }}>
                 {m.name.substring(0,2).toUpperCase()}
               </div>
-              <div style={{ flex:1, minWidth:0 }}>
+              <div className="panel-info">
                 <div style={{ fontWeight:700, fontSize:14, display:'flex', alignItems:'center', gap:8 }}>
                   {m.name}
                   {isKongre && <span style={{ fontSize:10, background:'var(--green)', color:'#fff', padding:'2px 8px', borderRadius:20, fontWeight:800 }}>🏛️ KONGRE ÜYESİ</span>}
                 </div>
                 <div style={{ fontSize:12, color:'var(--text-muted)' }}>{m.email} · {m.branch} · {statusLabel[m.status]||m.status}</div>
               </div>
-              <div style={{ display:'flex', gap:8, flexShrink:0, flexWrap:'wrap', justifyContent:'flex-end' }}>
+              <div className="panel-actions">
                 {authUser && (
                   <button className="btn btn-sm" style={{ background: isKongre ? '#fff3cd' : 'var(--green-pale)', color: isKongre ? '#856404' : 'var(--green-dark)', border: `1px solid ${isKongre ? '#ffc107' : 'var(--green)'}`, fontSize:11 }}
                     onClick={() => { setKongreMember(authUser.id, !isKongre); toast(isKongre ? 'Kongre üyeliği kaldırıldı' : '🏛️ Kongre üyesi yapıldı') }}>
@@ -492,7 +531,7 @@ function MembersTab() {
                   <option value="pending">Bekliyor</option>
                   <option value="inactive">Pasif</option>
                 </select>
-                <button className="btn btn-sm" style={{ background:'#fee', color:'#c00' }} onClick={() => { if(confirm('Silinsin mi?')) { deleteMember(m.id); toast('Silindi') } }}>Sil</button>
+                <button className="btn btn-delete btn-sm" onClick={async () => { if (await ask({ title:'Bu üye silinsin mi?', name:`${m.name} (${m.email})` })) { deleteMember(m.id); toast('Silindi') } }}>🗑 Sil</button>
               </div>
             </div>
           )
@@ -780,6 +819,7 @@ function SiteTab() {
 function FixturesTab() {
   const { fixtures, addFixture, updateFixture, deleteFixture } = useStore()
   const toast = useToast()
+  const ask = useConfirm()
   const empty = { branch: 'Futbol', homeTeam: 'Üsküdar Anadolu SK', awayTeam: '', date: new Date().toISOString().slice(0,10), time: '', location: '', competition: '', result: '', status: 'upcoming' }
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(empty)
@@ -870,10 +910,10 @@ function FixturesTab() {
         </div>
       )}
 
-      <div style={{ display:'grid', gap:10 }}>
+      <div className="panel-list">
         {sorted.map(f => (
-          <div key={f.id} style={{ display:'flex', alignItems:'center', gap:14, padding:'12px 16px', border:'1px solid var(--border)', borderRadius:10, background:'#fafafa' }}>
-            <div style={{ flex:1 }}>
+          <div key={f.id} className="panel-row">
+            <div className="panel-info">
               <div style={{ fontSize:11, color:'var(--green)', fontWeight:700, marginBottom:2 }}>{f.branch} · {f.competition}</div>
               <div style={{ fontWeight:800, fontSize:14 }}>{f.homeTeam} <span style={{ color:'var(--text-muted)', fontWeight:600 }}>vs</span> {f.awayTeam}</div>
               <div style={{ fontSize:12, color:'var(--text-muted)', marginTop:2 }}>{f.date} {f.time && `· ${f.time}`} {f.location && `· ${f.location}`}</div>
@@ -882,9 +922,9 @@ function FixturesTab() {
             <div style={{ fontSize:11, fontWeight:700, color: f.status === 'upcoming' ? 'var(--green)' : f.status === 'cancelled' ? '#c00' : '#555', background: f.status === 'upcoming' ? 'var(--green-pale)' : '#f0f0f0', padding:'3px 10px', borderRadius:20 }}>
               {f.status === 'upcoming' ? 'Yaklaşan' : f.status === 'played' ? 'Oynandı' : 'İptal'}
             </div>
-            <div style={{ display:'flex', gap:6 }}>
-              <button onClick={() => openEdit(f)} style={{ background:'var(--green-pale)', border:'none', borderRadius:6, padding:'5px 12px', color:'var(--green)', fontWeight:700, cursor:'pointer', fontSize:12 }}>Düzenle</button>
-              <button onClick={() => { if (confirm('Silinsin mi?')) { deleteFixture(f.id); toast('Silindi') } }} style={{ background:'#fee2e2', border:'none', borderRadius:6, padding:'5px 12px', color:'#c00', fontWeight:700, cursor:'pointer', fontSize:12 }}>Sil</button>
+            <div className="panel-actions">
+              <button className="btn btn-secondary btn-sm" onClick={() => openEdit(f)}>Düzenle</button>
+              <button className="btn btn-delete btn-sm" onClick={async () => { if (await ask({ title:'Bu maç silinsin mi?', name:`${f.homeTeam} - ${f.awayTeam} (${f.date})` })) { deleteFixture(f.id); toast('Silindi') } }}>🗑 Sil</button>
             </div>
           </div>
         ))}
@@ -912,9 +952,10 @@ export default function Admin() {
   )
 
   return (
-    <div style={{ background:'var(--gray-bg)', minHeight:'100vh' }}>
+    <ConfirmProvider>
+    <div className="panel">
       {/* Panel başlığı */}
-      <div style={{ background:'var(--green-dark)', color:'#fff', padding:'14px 24px', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+      <div className="panel-top">
         <div style={{ display:'flex', alignItems:'center', gap:12 }}>
           {settings.logo
             ? <img src={settings.logo} alt="logo" style={{ width:36, height:36, borderRadius:'50%', objectFit:'cover', border:'2px solid rgba(255,255,255,.4)' }} />
@@ -922,19 +963,19 @@ export default function Admin() {
           }
           <div>
             <div style={{ fontWeight:900, fontSize:16 }}>Yönetim Paneli</div>
-            <div style={{ fontSize:11, opacity:.7 }}>{settings.clubName}</div>
+            <div className="panel-user" style={{ fontSize:11 }}>{settings.clubName}</div>
           </div>
         </div>
         <div style={{ display:'flex', alignItems:'center', gap:12 }}>
-          <span style={{ fontSize:13, opacity:.8 }}>👋 {currentUser?.name}</span>
+          <span className="panel-user">👋 {currentUser?.name}</span>
           <button onClick={() => navigate('/')} style={{ background:'rgba(255,255,255,.12)', border:'none', color:'#fff', padding:'6px 14px', borderRadius:8, cursor:'pointer', fontSize:13 }}>Siteye Git</button>
           <button onClick={() => { logout(); navigate('/') }} style={{ background:'rgba(255,255,255,.12)', border:'none', color:'#fff', padding:'6px 14px', borderRadius:8, cursor:'pointer', fontSize:13 }}>Çıkış</button>
         </div>
       </div>
 
-      <div style={{ maxWidth:1000, margin:'0 auto', padding:'24px 16px' }}>
+      <div className="panel-body">
         {/* Sekmeler */}
-        <div style={{ display:'flex', gap:8, marginBottom:24, flexWrap:'wrap' }}>
+        <div className="panel-tabs">
           {TABS.map(t => (
             <button key={t.id} onClick={() => setTab(t.id)}
               style={{ padding:'10px 18px', borderRadius:8, border:'none', cursor:'pointer', fontWeight:600, fontSize:13,
@@ -947,7 +988,7 @@ export default function Admin() {
         </div>
 
         {/* Panel içerik */}
-        <div style={{ background:'#fff', borderRadius:12, padding:24, boxShadow:'0 1px 8px rgba(0,0,0,.06)' }}>
+        <div className="panel-card">
           {tab === 'news'     && <NewsTab />}
           {tab === 'fixtures' && <FixturesTab />}
           {tab === 'products' && <ProductsTab />}
@@ -957,5 +998,6 @@ export default function Admin() {
         </div>
       </div>
     </div>
+    </ConfirmProvider>
   )
 }
