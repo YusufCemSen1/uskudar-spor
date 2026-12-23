@@ -1,0 +1,61 @@
+rules_version = '2';
+
+// Üsküdar Anadolu Spor Kulübü veritabanı kuralları
+// Yönetici: Authentication'da hesabı olan ve "yoneticiler/{uid}" belgesi bulunan kişi.
+// Yönetici belgeleri yalnızca Firebase panelinden eklenir; siteden eklenemez.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/yoneticiler/$(request.auth.uid));
+    }
+
+    // Ziyaretçinin gönderebileceği tek kayıt: üyelik başvurusu
+    function isApplication(id) {
+      let d = request.resource.data;
+      return id.matches('basvuru-[0-9]+-[a-z0-9]+')
+        && d.keys().hasAll(['name', 'phone', 'email', 'branch', 'note', 'date', 'status'])
+        && d.keys().hasOnly(['name', 'phone', 'email', 'branch', 'note', 'date', 'status'])
+        && d.name is string && d.name.size() >= 3 && d.name.size() <= 80
+        && d.phone is string && d.phone.size() >= 10 && d.phone.size() <= 20
+        && d.email is string && d.email.size() >= 5 && d.email.size() <= 120
+        && d.branch in ['Futbol', 'Basketbol', 'Voleybol', 'Masa Tenisi']
+        && d.note is string && d.note.size() <= 500
+        && d.date is string && d.date.size() == 10
+        && d.status == 'pending';
+    }
+
+    // Site içeriği herkese açık; üyeler, başvurular ve yedek yalnızca yöneticiye
+    match /store/{id} {
+      allow get: if isAdmin()
+        || (id != 'members' && id != 'news_yedek' && !id.matches('basvuru-.*'));
+      allow list, update, delete: if isAdmin();
+      allow create: if isAdmin() || isApplication(id);
+    }
+    match /site/{id} {
+      allow get: if true;
+      allow write: if isAdmin();
+    }
+
+    // Eski üye hesapları
+    match /auth/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    // Kişinin kendi sepeti ve bilgileri
+    match /carts/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /userData/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Herkes yalnızca kendi yöneticilik kaydını görebilir
+    match /yoneticiler/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Burada sayılmayan her şey kapalıdır
+  }
+}

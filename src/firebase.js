@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase/app'
 import { getFirestore } from 'firebase/firestore'
+import { browserSessionPersistence, initializeAuth } from 'firebase/auth'
 
 const firebaseConfig = {
   apiKey: 'AIzaSyCOvfKIaPvNhS6xnDcfa9gB7pXAlVMwS6Y',
@@ -13,3 +14,5 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig)
 export const db = getFirestore(app)
+// Oturum yalnızca açık sekmede kalır; tarayıcı kapanınca yeniden giriş gerekir
+export const auth = initializeAuth(app, { persistence: browserSessionPersistence })

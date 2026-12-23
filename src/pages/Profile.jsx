@@ -10,7 +10,7 @@ function Stars({ rating, size=14 }) {
 }
 
 export default function Profile() {
-  const { currentUser, logout } = useAuth()
+  const { currentUser, ready, logout } = useAuth()
   const { orders, favorites } = useShop()
   const { products } = useStore()
   const navigate = useNavigate()
@@ -18,6 +18,7 @@ export default function Profile() {
   const [tab, setTab] = useState(searchParams.get('tab') || 'info')
   const isMobile = useIsMobile()
 
+  if (!ready) return null
   if (!currentUser) return <Navigate to="/giris" replace />
 
   const favProducts = products.filter(p => favorites.includes(p.id))

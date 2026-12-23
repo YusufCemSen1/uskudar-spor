@@ -1,47 +1,71 @@
-import React, { createContext, useContext, useState } from 'react'
+import React, { createContext, useContext, useEffect, useState } from 'react'
+import { onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from 'firebase/auth'
+import { doc, getDoc } from 'firebase/firestore'
+import { auth, db } from '../firebase'
 
 const AuthContext = createContext(null)
 
-const ADMIN_USER = {
-  id: 0,
-  name: 'Kulüp Yöneticisi',
-  email: 'yonetici@uskudaranadolu.com',
-  password: 'uskudar2026',
-  role: 'admin',
-  avatar: 'KY',
+// Eski giriş sisteminden kalan kopyaları temizle
+try { localStorage.removeItem('usk_users'); localStorage.removeItem('usk_members'); sessionStorage.removeItem('usk_user') } catch {}
+
+const initials = (name) => name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toLocaleUpperCase('tr')
+
+// Yönetici yetkisi "yoneticiler/{uid}" belgesinden gelir; asıl kontrolü veritabanı kuralları yapar
+async function loadAdmin(user) {
+  const s = await getDoc(doc(db, 'yoneticiler', user.uid))
+  if (!s.exists()) return null
+  const name = s.data().ad || user.email
+  return { id: user.uid, email: user.email, name, avatar: initials(name), role: 'admin' }
 }
 
-// Üye girişi yenileniyor: üye hesapları tarayıcıya indirilmez, eski kopyalar temizlenir
-try { localStorage.removeItem('usk_users'); localStorage.removeItem('usk_members') } catch {}
-
-function savedAdmin() {
-  try {
-    const u = JSON.parse(sessionStorage.getItem('usk_user') || 'null')
-    return u?.role === 'admin' ? u : null
-  } catch { return null }
+const MESSAGES = {
+  'auth/invalid-email': 'Geçerli bir e-posta yazın.',
+  'auth/invalid-credential': 'E-posta veya şifre hatalı.',
+  'auth/wrong-password': 'E-posta veya şifre hatalı.',
+  'auth/user-not-found': 'E-posta veya şifre hatalı.',
+  'auth/user-disabled': 'Bu hesap kapatılmış.',
+  'auth/too-many-requests': 'Çok fazla deneme yapıldı. Biraz bekleyip tekrar deneyin.',
+  'auth/network-request-failed': 'Bağlantı kurulamadı. İnternetinizi kontrol edin.',
 }
+const messageOf = (err) => MESSAGES[err?.code] || 'Giriş yapılamadı, tekrar deneyin.'
 
 export function AuthProvider({ children }) {
-  const [currentUser, setCurrentUser] = useState(savedAdmin)
+  const [currentUser, setCurrentUser] = useState(null)
+  const [ready, setReady] = useState(false)
 
-  const login = (email, password) => {
-    if (email.trim() !== ADMIN_USER.email || password !== ADMIN_USER.password) return { success: false, message: 'E-posta veya şifre hatalı.' }
-    const { password: _, ...u } = ADMIN_USER
-    sessionStorage.setItem('usk_user', JSON.stringify(u))
-    setCurrentUser(u)
-    return { success: true, user: u }
+  useEffect(() => onAuthStateChanged(auth, async (user) => {
+    let next = null
+    if (user) { try { next = await loadAdmin(user) } catch {} }
+    setCurrentUser(next)
+    setReady(true)
+  }), [])
+
+  const login = async (email, password) => {
+    try {
+      const { user } = await signInWithEmailAndPassword(auth, email.trim(), password)
+      const admin = await loadAdmin(user)
+      if (!admin) {
+        await signOut(auth)
+        return { success: false, message: 'Bu hesabın yönetici yetkisi yok.' }
+      }
+      setCurrentUser(admin)
+      return { success: true, user: admin }
+    } catch (err) { return { success: false, message: messageOf(err) } }
   }
 
-  const logout = () => {
-    sessionStorage.removeItem('usk_user')
-    setCurrentUser(null)
+  // Hesap var mı yok mu belli etmemek için sonuç hep aynı mesajla gösterilir
+  const resetPassword = async (email) => {
+    try { await sendPasswordResetEmail(auth, email.trim()); return { success: true } }
+    catch (err) { return err?.code === 'auth/user-not-found' ? { success: true } : { success: false, message: MESSAGES[err?.code] || 'Gönderilemedi, tekrar deneyin.' } }
   }
+
+  const logout = () => { setCurrentUser(null); return signOut(auth) }
 
   const isAdmin  = currentUser?.role === 'admin'
   const isKongre = currentUser?.role === 'kongre'
 
   return (
-    <AuthContext.Provider value={{ currentUser, login, logout, isAdmin, isKongre }}>
+    <AuthContext.Provider value={{ currentUser, ready, login, logout, resetPassword, isAdmin, isKongre }}>
       {children}
     </AuthContext.Provider>
   )
