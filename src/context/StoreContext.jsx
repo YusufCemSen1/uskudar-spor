@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react'
 import { doc, onSnapshot, setDoc, getDoc } from 'firebase/firestore'
 import { db } from '../firebase'
+import { useAuth } from './AuthContext'
+import { watchApplications } from '../lib/applications'
 import { createNews, editNews, publishNews, removeNews, hydrate, loadImage, loadImages } from '../lib/newsStore'
 
 const StoreContext = createContext(null)
@@ -56,11 +58,6 @@ const DEFAULT_FIXTURES = [
   { id: 4, branch: 'Futbol', homeTeam: 'Üsküdar Anadolu SK', awayTeam: 'Pendik Gençlik', date: '2026-06-08', time: '14:00', location: 'Üsküdar Spor Tesisi', competition: 'Bölge Kupası', result: '3-1', status: 'played' },
 ]
 
-const DEFAULT_MEMBERS = [
-  { id: 1, name: 'Ahmet Yılmaz', email: 'ahmet@mail.com', phone: '0532 111 22 33', branch: 'Futbol', plan: 'Premium', status: 'active', date: '2026-03-01' },
-  { id: 2, name: 'Fatma Kaya', email: 'fatma@mail.com', phone: '0533 222 33 44', branch: 'Basketbol', plan: 'Standart', status: 'active', date: '2026-03-15' },
-]
-
 function lsLoad(key, fallback) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback } catch { return fallback } }
 function lsSave(key, value) { try { localStorage.setItem(key, JSON.stringify(value)) } catch {} }
 
@@ -73,7 +70,10 @@ export function StoreProvider({ children }) {
   const [imagesVersion, setImagesVersion] = useState(0)
   const news = useMemo(() => newsItems.map(hydrate), [newsItems, imagesVersion])
   const [products, setProducts] = useState(() => lsLoad('usk_products', DEFAULT_PRODUCTS))
-  const [members, setMembers]   = useState(() => lsLoad('usk_members', DEFAULT_MEMBERS))
+  const { isAdmin } = useAuth()
+  const [memberList, setMemberList]     = useState([])
+  const [applications, setApplications] = useState([])
+  const [membersError, setMembersError] = useState(false)
   const [contact, setContact]   = useState(() => lsLoad('usk_contact', DEFAULT_CONTACT))
   const [reviews, setReviews]   = useState(() => lsLoad('usk_reviews', []))
   const [players, setPlayers]   = useState(() => lsLoad('usk_players', DEFAULT_PLAYERS))
@@ -84,7 +84,6 @@ export function StoreProvider({ children }) {
     const subs = [
       onSnapshot(doc(db, 'store', 'news'),     s => { if (s.exists()) { const d = s.data().items; setNewsItems(d); lsSave('usk_news', d) } }),
       onSnapshot(doc(db, 'store', 'products'), s => { if (s.exists()) { const d = s.data().items; setProducts(d); lsSave('usk_products', d) } }),
-      onSnapshot(doc(db, 'store', 'members'),  s => { if (s.exists()) { const d = s.data().items; setMembers(d); lsSave('usk_members', d) } }),
       onSnapshot(doc(db, 'store', 'contact'),  s => { if (s.exists()) { const d = s.data(); delete d._v; setContact(d); lsSave('usk_contact', d) } }),
       onSnapshot(doc(db, 'store', 'reviews'),  s => { if (s.exists()) { const d = s.data().items; setReviews(d); lsSave('usk_reviews', d) } }),
       onSnapshot(doc(db, 'store', 'players'),  s => { if (s.exists()) { const d = s.data().items; setPlayers(d); lsSave('usk_players', d) } }),
@@ -92,6 +91,19 @@ export function StoreProvider({ children }) {
     ]
     return () => subs.forEach(u => u())
   }, [])
+
+  // Üye bilgileri yalnızca yönetici panelinde yüklenir ve cihaza kaydedilmez
+  useEffect(() => {
+    if (!isAdmin) { setMemberList([]); setApplications([]); return }
+    const fail = () => setMembersError(true)
+    setMembersError(false)
+    const subs = [
+      onSnapshot(doc(db, 'store', 'members'), s => setMemberList(s.exists() ? s.data().items || [] : []), fail),
+      watchApplications(setApplications, fail),
+    ]
+    return () => subs.forEach(u => u())
+  }, [isAdmin])
+  const members = useMemo(() => [...applications, ...memberList], [applications, memberList])
 
   // Kapak fotoğraflarını en yeni haberden başlayarak sırayla getir
   useEffect(() => {
@@ -125,11 +137,6 @@ export function StoreProvider({ children }) {
   const updateProduct = (id, i) => { const updated = products.map(x => x.id === id ? { ...x, ...i } : x); setProducts(updated); lsSave('usk_products', updated); fsSet('store', 'products', { items: updated }) }
   const deleteProduct = (id) => { const updated = products.filter(x => x.id !== id); setProducts(updated); lsSave('usk_products', updated); fsSet('store', 'products', { items: updated }) }
 
-  // Üyeler
-  const addMember    = (i) => { const updated = [{ ...i, id: Date.now(), date: new Date().toISOString().slice(0,10), status: 'pending' }, ...members]; setMembers(updated); lsSave('usk_members', updated); fsSet('store', 'members', { items: updated }) }
-  const updateMember = (id, i) => { const updated = members.map(m => m.id === id ? { ...m, ...i } : m); setMembers(updated); lsSave('usk_members', updated); fsSet('store', 'members', { items: updated }) }
-  const deleteMember = (id) => { const updated = members.filter(m => m.id !== id); setMembers(updated); lsSave('usk_members', updated); fsSet('store', 'members', { items: updated }) }
-
   // İletişim
   const updateContact = (data) => { const updated = { ...contact, ...data }; setContact(updated); lsSave('usk_contact', updated); fsSet('store', 'contact', { ...updated, _v: Date.now() }) }
 
@@ -161,7 +168,7 @@ export function StoreProvider({ children }) {
     <StoreContext.Provider value={{
       news, addNews, updateNews, setNewsPublished, deleteNews, loadNewsImages,
       products, addProduct, updateProduct, deleteProduct,
-      members, addMember, updateMember, deleteMember,
+      members, membersError,
       contact, updateContact,
       reviews, addReview, getReviews,
       players, addTeam, updateTeam, deleteTeam, addPlayer, updatePlayer, deletePlayer,

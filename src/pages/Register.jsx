@@ -1,15 +1,13 @@
 import React, { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
 import { useSite } from '../context/SiteContext'
-import { useStore } from '../context/StoreContext'
-import { useToast } from '../components/Toast'
+import { useApplication } from '../hooks/useApplication'
+import { BRANCHES } from '../lib/applications'
 
-const DarkInput = ({ type='text', value, onChange, placeholder, children, style={} }) => {
+const DarkInput = ({ type='text', value, onChange, placeholder, children, style={}, ...rest }) => {
   const [focused, setFocused] = useState(false)
   return (
     <div style={{ position:'relative' }}>
-      <input type={type} value={value} onChange={onChange} placeholder={placeholder}
+      <input {...rest} type={type} value={value} onChange={onChange} placeholder={placeholder}
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         style={{ width:'100%', background:'rgba(255,255,255,.06)', border:`1px solid ${focused?'var(--green)':'var(--dark-border)'}`,
           borderRadius:10, padding:'12px 16px', color:'#fff', fontSize:13, outline:'none',
@@ -19,10 +17,10 @@ const DarkInput = ({ type='text', value, onChange, placeholder, children, style=
   )
 }
 
-const DarkSelect = ({ value, onChange, options }) => {
+const DarkSelect = ({ id, value, onChange, options }) => {
   const [focused, setFocused] = useState(false)
   return (
-    <select value={value} onChange={onChange} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+    <select id={id} value={value} onChange={onChange} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
       style={{ width:'100%', background:'rgba(255,255,255,.06)', border:`1px solid ${focused?'var(--green)':'var(--dark-border)'}`,
         borderRadius:10, padding:'12px 16px', color:'#fff', fontSize:13, outline:'none',
         transition:'border-color .2s', fontFamily:'var(--font-body)', cursor:'pointer' }}>
@@ -31,37 +29,14 @@ const DarkSelect = ({ value, onChange, options }) => {
   )
 }
 
-const Label = ({ children }) => (
-  <label style={{ display:'block', fontSize:10, fontWeight:700, letterSpacing:2, color:'var(--dark-muted)', textTransform:'uppercase', marginBottom:7 }}>{children}</label>
+const Label = ({ children, htmlFor }) => (
+  <label htmlFor={htmlFor} style={{ display:'block', fontSize:10, fontWeight:700, letterSpacing:2, color:'var(--dark-muted)', textTransform:'uppercase', marginBottom:7 }}>{children}</label>
 )
 
 export default function Register() {
-  const { register } = useAuth()
-  const { addMember } = useStore()
   const { effectiveLogo } = useSite()
-  const toast = useToast()
-  const navigate = useNavigate()
-  const [form, setForm] = useState({ name:'', email:'', password:'', password2:'', phone:'', branch:'Futbol' })
-  const [showPw, setShowPw] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const { field, submit, sending } = useApplication()
   const [logoError, setLogoError] = useState(false)
-
-  const handleSubmit = () => {
-    if (!form.name || !form.email || !form.password) { toast('Ad, e-posta ve şifre zorunlu.', 'error'); return }
-    if (form.password.length < 6) { toast('Şifre en az 6 karakter olmalı.', 'error'); return }
-    if (form.password !== form.password2) { toast('Şifreler eşleşmiyor.', 'error'); return }
-    setLoading(true)
-    setTimeout(() => {
-      const res = register(form)
-      setLoading(false)
-      if (res.success) {
-        addMember({ name: form.name, email: form.email, phone: form.phone || '', branch: form.branch || 'Futbol', plan: 'Standart', status: 'pending' })
-        navigate('/basvuru-basarili')
-      } else {
-        toast(res.message, 'error')
-      }
-    }, 500)
-  }
 
   return (
     <div style={{ minHeight:'100vh', background:'var(--dark)', display:'flex', alignItems:'center', justifyContent:'center', padding:'40px 20px', position:'relative', overflow:'hidden', boxSizing:'border-box' }}>
@@ -83,49 +58,35 @@ export default function Register() {
         </div>
 
         <div style={{ background:'rgba(255,255,255,.04)', border:'1px solid var(--dark-border)', borderRadius:16, padding:'32px 28px', backdropFilter:'blur(16px)' }}>
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(200px, 1fr))', gap:14 }}>
+          <form id="basvuru" onSubmit={submit} noValidate style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(200px, 1fr))', gap:14 }}>
             <div style={{ gridColumn:'1/-1' }}>
-              <Label>Ad Soyad *</Label>
-              <DarkInput value={form.name} onChange={e => setForm({...form, name:e.target.value})} placeholder="Adınız Soyadınız" />
+              <Label htmlFor="ad">Ad Soyad *</Label>
+              <DarkInput id="ad" autoComplete="name" maxLength={80} {...field('name')} placeholder="Adınız Soyadınız" />
             </div>
             <div style={{ gridColumn:'1/-1' }}>
-              <Label>E-posta *</Label>
-              <DarkInput type="email" value={form.email} onChange={e => setForm({...form, email:e.target.value})} placeholder="ornek@mail.com" />
+              <Label htmlFor="eposta">E-posta *</Label>
+              <DarkInput id="eposta" type="email" autoComplete="email" maxLength={120} {...field('email')} placeholder="ornek@mail.com" />
             </div>
             <div>
-              <Label>Şifre *</Label>
-              <DarkInput type={showPw ? 'text' : 'password'} value={form.password} onChange={e => setForm({...form, password:e.target.value})} placeholder="En az 6 karakter" style={{ paddingRight:40 }}>
-                <button onClick={() => setShowPw(!showPw)} style={{ position:'absolute', right:10, top:'50%', transform:'translateY(-50%)', background:'none', border:'none', cursor:'pointer', fontSize:14, color:'var(--dark-muted)' }}>{showPw?'🙈':'👁️'}</button>
-              </DarkInput>
+              <Label htmlFor="telefon">Telefon *</Label>
+              <DarkInput id="telefon" type="tel" autoComplete="tel" maxLength={20} {...field('phone')} placeholder="0 5XX XXX XX XX" />
             </div>
             <div>
-              <Label>Şifre Tekrar *</Label>
-              <DarkInput type={showPw ? 'text' : 'password'} value={form.password2} onChange={e => setForm({...form, password2:e.target.value})} placeholder="Tekrar girin" />
+              <Label htmlFor="brans">Branş</Label>
+              <DarkSelect id="brans" {...field('branch')} options={BRANCHES} />
             </div>
-            <div>
-              <Label>Telefon</Label>
-              <DarkInput value={form.phone} onChange={e => setForm({...form, phone:e.target.value})} placeholder="0 5XX XXX XX XX" />
-            </div>
-            <div>
-              <Label>Branş</Label>
-              <DarkSelect value={form.branch} onChange={e => setForm({...form, branch:e.target.value})} options={['Futbol','Basketbol','Voleybol','Masa Tenisi']} />
-            </div>
-          </div>
+          </form>
 
-          <button onClick={handleSubmit} disabled={loading}
-            style={{ marginTop:20, width:'100%', background: loading ? 'var(--green-dark)' : 'var(--green)', border:'none', borderRadius:10, padding:'14px', color:'#fff', fontSize:14, fontWeight:700, cursor: loading ? 'default' : 'pointer', letterSpacing:.5, transition:'background .2s' }}
-            onMouseOver={e => { if(!loading) e.currentTarget.style.background='var(--green-light)' }}
-            onMouseOut={e => { if(!loading) e.currentTarget.style.background='var(--green)' }}>
-            {loading ? 'Kaydediliyor...' : 'Başvuruyu Gönder →'}
+          <button type="submit" form="basvuru" disabled={sending}
+            style={{ marginTop:20, width:'100%', background: sending ? 'var(--green-dark)' : 'var(--green)', border:'none', borderRadius:10, padding:'14px', color:'#fff', fontSize:14, fontWeight:700, cursor: sending ? 'default' : 'pointer', letterSpacing:.5, transition:'background .2s' }}
+            onMouseOver={e => { if(!sending) e.currentTarget.style.background='var(--green-light)' }}
+            onMouseOut={e => { if(!sending) e.currentTarget.style.background='var(--green)' }}>
+            {sending ? 'Gönderiliyor…' : 'Başvuruyu Gönder →'}
           </button>
 
           <p style={{ fontSize:11, color:'var(--dark-muted)', marginTop:10, textAlign:'center', lineHeight:1.6 }}>
-            Başvurunuz yönetici onayından sonra aktif olacaktır.
+            Başvurunuzu yönetim kurulu değerlendirir, sonucu telefon veya e-posta ile bildiririz.
           </p>
-          <div style={{ textAlign:'center', marginTop:14, fontSize:13, color:'var(--dark-muted)' }}>
-            Hesabınız var mı?{' '}
-            <Link to="/giris" style={{ color:'var(--green)', fontWeight:700, textDecoration:'none' }}>Giriş Yap</Link>
-          </div>
         </div>
       </div>
     </div>

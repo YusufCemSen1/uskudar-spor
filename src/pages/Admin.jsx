@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react'
+import React, { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useStore } from '../context/StoreContext'
@@ -6,6 +6,7 @@ import { useSite } from '../context/SiteContext'
 import { useToast } from '../components/Toast'
 import { ConfirmProvider, useConfirm } from '../components/ConfirmDialog'
 import { prepareNewsImage, saveErrorMessage } from '../lib/newsStore'
+import { removeMember, removeOldPasswords, setMemberStatus, watchOldPasswords } from '../lib/applications'
 
 const TABS = [
   { id: 'news',     label: '📰 Haberler' },
@@ -489,53 +490,58 @@ function PlayersTab() {
 
 // ── ÜYELER ───────────────────────────────────────────────────────────────────
 function MembersTab() {
-  const { members, updateMember, deleteMember } = useStore()
-  const { users, setKongreMember } = useAuth()
+  const { members, membersError } = useStore()
   const toast = useToast()
   const ask = useConfirm()
-  const statusLabel = { active:'🟢 Aktif', pending:'🟡 Bekliyor', inactive:'🔴 Pasif' }
+  const [busy, setBusy] = useState(null)
+  const [oldPasswords, setOldPasswords] = useState(0)
+  useEffect(() => watchOldPasswords(setOldPasswords), [])
 
-  const getAuthUser = (m) => users.find(u => u.email === m.email)
+  const run = async (id, job, done) => {
+    setBusy(id)
+    try { await job(); toast(done) } catch (err) { toast(saveErrorMessage(err), 'error') }
+    setBusy(null)
+  }
+  const clearPasswords = async () => {
+    if (await ask({ title: 'Eski üye şifreleri silinsin mi?', name: `${oldPasswords} hesap`, text: 'Yalnızca şifreler silinir; ad, e-posta ve üyelik bilgileri kalır. Geri alınamaz. Bu kişiler yeni giriş sistemi açılınca şifrelerini yeniden belirler.', confirm: 'Evet, şifreleri sil' }))
+      run('sifre', removeOldPasswords, 'Eski şifreler silindi ✓')
+  }
 
   return (
     <div>
-      <h3 style={{ margin:'0 0 16px' }}>Üyeler ({members.length})</h3>
-      <div style={{ background:'var(--green-pale)', border:'1px solid var(--green)', borderRadius:10, padding:'10px 16px', marginBottom:16, fontSize:13, color:'var(--green-dark)' }}>
-        🏛️ <strong>Kongre Üyesi</strong> atanan kullanıcılar mağazada <strong>%10 indirim</strong> kazanır.
-      </div>
+      <div className="panel-head"><h3>Üyeler ve başvurular ({members.length})</h3></div>
+      {oldPasswords > 0 && (
+        <div style={{ background:'#fff4e5', border:'1px solid #f0b45b', borderRadius:10, padding:'14px 16px', marginBottom:16, fontSize:13.5, lineHeight:1.6, color:'#6b3f00' }}>
+          <strong>{oldPasswords} eski üye hesabının şifresi veritabanında duruyor.</strong> Üye girişi yenilendiği için bunlara gerek kalmadı, silmenizi öneririz.
+          <div style={{ marginTop:10 }}><button className="btn btn-danger btn-sm" disabled={!!busy} onClick={clearPasswords}>{busy === 'sifre' ? 'Siliniyor…' : 'Eski şifreleri sil'}</button></div>
+        </div>
+      )}
+      {membersError && <div style={{ background:'#fdeaea', borderRadius:10, padding:'12px 16px', marginBottom:16, fontSize:13, color:'#b71c1c' }}>Üye listesi tam yüklenemedi. Sayfayı yenileyip tekrar deneyin.</div>}
       <div className="panel-list">
-        {members.map(m => {
-          const authUser = getAuthUser(m)
-          const isKongre = authUser?.role === 'kongre'
-          return (
-            <div key={m.id} className="panel-row" style={isKongre ? { borderColor:'var(--green)' } : undefined}>
-              <div style={{ width:40, height:40, borderRadius:'50%', background: isKongre ? 'var(--green)' : 'var(--green-pale)', display:'flex', alignItems:'center', justifyContent:'center', fontWeight:900, color: isKongre ? '#fff' : 'var(--green-dark)', flexShrink:0 }}>
-                {m.name.substring(0,2).toUpperCase()}
-              </div>
-              <div className="panel-info">
-                <div style={{ fontWeight:700, fontSize:14, display:'flex', alignItems:'center', gap:8 }}>
-                  {m.name}
-                  {isKongre && <span style={{ fontSize:10, background:'var(--green)', color:'#fff', padding:'2px 8px', borderRadius:20, fontWeight:800 }}>🏛️ KONGRE ÜYESİ</span>}
-                </div>
-                <div style={{ fontSize:12, color:'var(--text-muted)' }}>{m.email} · {m.branch} · {statusLabel[m.status]||m.status}</div>
-              </div>
-              <div className="panel-actions">
-                {authUser && (
-                  <button className="btn btn-sm" style={{ background: isKongre ? '#fff3cd' : 'var(--green-pale)', color: isKongre ? '#856404' : 'var(--green-dark)', border: `1px solid ${isKongre ? '#ffc107' : 'var(--green)'}`, fontSize:11 }}
-                    onClick={() => { setKongreMember(authUser.id, !isKongre); toast(isKongre ? 'Kongre üyeliği kaldırıldı' : '🏛️ Kongre üyesi yapıldı') }}>
-                    {isKongre ? '🏛️ Kongre Kaldır' : '🏛️ Kongre Yap'}
-                  </button>
-                )}
-                <select className="form-input" style={{ fontSize:12, padding:'4px 8px', height:32 }} value={m.status} onChange={e => { updateMember(m.id,{status:e.target.value}); toast('Durum güncellendi') }}>
-                  <option value="active">Aktif</option>
-                  <option value="pending">Bekliyor</option>
-                  <option value="inactive">Pasif</option>
-                </select>
-                <button className="btn btn-delete btn-sm" onClick={async () => { if (await ask({ title:'Bu üye silinsin mi?', name:`${m.name} (${m.email})` })) { deleteMember(m.id); toast('Silindi') } }}>🗑 Sil</button>
-              </div>
+        {members.length === 0 && !membersError && <div style={{ textAlign:'center', padding:32, color:'var(--text-muted)' }}>Henüz başvuru yok.</div>}
+        {members.map(m => (
+          <div key={m.id} className="panel-row" aria-busy={busy === m.id}>
+            <div style={{ width:40, height:40, borderRadius:'50%', background:'var(--green-pale)', display:'flex', alignItems:'center', justifyContent:'center', fontWeight:900, color:'var(--green-dark)', flexShrink:0 }}>
+              {(m.name || '?').substring(0,2).toLocaleUpperCase('tr')}
             </div>
-          )
-        })}
+            <div className="panel-info">
+              <div className="panel-title">{m.name}</div>
+              <div className="panel-meta">
+                <span className={`panel-badge${m.status === 'active' ? ' is-live' : ''}`}>{{ active:'Aktif', pending:'Bekliyor', inactive:'Pasif' }[m.status] || m.status}</span>
+                {[m.branch, m.phone, m.email, m.date].filter(Boolean).join(' · ')}
+              </div>
+              {m.note && <div style={{ fontSize:12.5, marginTop:6, lineHeight:1.5 }}>{m.note}</div>}
+            </div>
+            <div className="panel-actions">
+              <select className="form-input" style={{ fontSize:12, padding:'4px 8px' }} aria-label={`${m.name} durumu`} value={m.status} disabled={!!busy} onChange={e => run(m.id, () => setMemberStatus(m, e.target.value), 'Durum güncellendi ✓')}>
+                <option value="active">Aktif</option>
+                <option value="pending">Bekliyor</option>
+                <option value="inactive">Pasif</option>
+              </select>
+              <button className="btn btn-delete btn-sm" disabled={!!busy} onClick={async () => { if (await ask({ title:'Bu kayıt silinsin mi?', name:`${m.name} (${m.email})` })) run(m.id, () => removeMember(m), 'Kayıt silindi ✓') }}>🗑 Sil</button>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   )

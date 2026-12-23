@@ -1,9 +1,8 @@
 import React, { useState } from 'react'
-import { useNavigate, useSearchParams, Link } from 'react-router-dom'
+import { useNavigate, useSearchParams, Link, Navigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useShop } from '../context/ShopContext'
 import { useStore } from '../context/StoreContext'
-import { useToast } from '../components/Toast'
 import { useIsMobile } from '../hooks/useIsMobile'
 
 function Stars({ rating, size=14 }) {
@@ -11,42 +10,23 @@ function Stars({ rating, size=14 }) {
 }
 
 export default function Profile() {
-  const { currentUser, updateUser, logout } = useAuth()
+  const { currentUser, logout } = useAuth()
   const { orders, favorites } = useShop()
   const { products } = useStore()
-  const toast = useToast()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const [tab, setTab] = useState(searchParams.get('tab') || 'info')
-  const [form, setForm] = useState({ name: currentUser?.name||'', email: currentUser?.email||'', phone: currentUser?.phone||'' })
-  const [pwForm, setPwForm] = useState({ current:'', next:'', next2:'' })
   const isMobile = useIsMobile()
 
-  if (!currentUser) { navigate('/giris'); return null }
+  if (!currentUser) return <Navigate to="/giris" replace />
 
   const favProducts = products.filter(p => favorites.includes(p.id))
   const orderStatus = { processing:'🟡 Hazırlanıyor', shipped:'🔵 Kargoda', delivered:'🟢 Teslim Edildi', cancelled:'🔴 İptal' }
-
-  const saveInfo = () => {
-    if (!form.name) { toast('Ad zorunlu.','error'); return }
-    updateUser(currentUser.id, { name:form.name, phone:form.phone, avatar: form.name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase() })
-    toast('Bilgiler güncellendi ✓')
-  }
-
-  const savePassword = () => {
-    if (pwForm.current !== currentUser.password) { toast('Mevcut şifre hatalı.','error'); return }
-    if (pwForm.next.length < 6) { toast('Yeni şifre en az 6 karakter.','error'); return }
-    if (pwForm.next !== pwForm.next2) { toast('Şifreler eşleşmiyor.','error'); return }
-    updateUser(currentUser.id, { password: pwForm.next })
-    toast('Şifre güncellendi ✓')
-    setPwForm({ current:'', next:'', next2:'' })
-  }
 
   const TABS = [
     { key:'info',   label:'👤 Bilgilerim' },
     { key:'orders', label:'📦 Siparişlerim' },
     { key:'favs',   label:'❤️ Favorilerim' },
-    { key:'pw',     label:'🔐 Şifre' },
   ]
 
   return (
@@ -84,13 +64,8 @@ export default function Profile() {
           <div className="anim-trackIn delay-1" style={{ background:'#fff', borderRadius:12, padding:28, border:'1px solid var(--border)', boxShadow:'0 4px 20px rgba(0,0,0,.05)' }}>
             {tab === 'info' && (
               <div>
-                <div style={{ fontWeight:800, fontSize:17, marginBottom:22, color:'var(--green-dark)' }}>👤 Kişisel Bilgiler</div>
-                <div style={{ display:'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap:14 }}>
-                  <div className="form-group" style={{ gridColumn:'1/-1' }}><label className="form-label">Ad Soyad *</label><input className="form-input" value={form.name} onChange={e=>setForm({...form,name:e.target.value})} /></div>
-                  <div className="form-group"><label className="form-label">E-posta</label><input className="form-input" value={form.email} disabled style={{ background:'#f5f5f5' }} /></div>
-                  <div className="form-group"><label className="form-label">Telefon</label><input className="form-input" value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})} placeholder="0 5XX XXX XX XX" /></div>
-                </div>
-                <button className="btn btn-primary" style={{ minWidth:160, marginTop:8 }} onClick={saveInfo}>💾 Kaydet</button>
+                <div style={{ fontWeight:800, fontSize:17, marginBottom:16, color:'var(--green-dark)' }}>👤 Bilgilerim</div>
+                <p style={{ fontSize:14, lineHeight:1.8 }}><strong>{currentUser.name}</strong><br />{currentUser.email}</p>
               </div>
             )}
 
@@ -156,17 +131,6 @@ export default function Profile() {
               </div>
             )}
 
-            {tab === 'pw' && (
-              <div>
-                <div style={{ fontWeight:800, fontSize:17, marginBottom:22, color:'var(--green-dark)' }}>🔐 Şifre Değiştir</div>
-                <div style={{ maxWidth:380 }}>
-                  <div className="form-group"><label className="form-label">Mevcut Şifre</label><input className="form-input" type="password" value={pwForm.current} onChange={e=>setPwForm({...pwForm,current:e.target.value})} /></div>
-                  <div className="form-group"><label className="form-label">Yeni Şifre</label><input className="form-input" type="password" value={pwForm.next} onChange={e=>setPwForm({...pwForm,next:e.target.value})} /></div>
-                  <div className="form-group"><label className="form-label">Yeni Şifre Tekrar</label><input className="form-input" type="password" value={pwForm.next2} onChange={e=>setPwForm({...pwForm,next2:e.target.value})} /></div>
-                  <button className="btn btn-primary" style={{ minWidth:160, marginTop:8 }} onClick={savePassword}>🔐 Şifreyi Güncelle</button>
-                </div>
-              </div>
-            )}
           </div>
         </div>
       </div>

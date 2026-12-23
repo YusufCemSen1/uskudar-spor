@@ -18,7 +18,7 @@ const pending = new Map()  // fotoğraf kimliği -> süren istek
 const inlineImages = (n) => n.images?.length ? n.images : (n.image ? [n.image] : [])
 const isOldFormat = (n) => inlineImages(n).length > 0
 
-function withTimeout(promise, ms = 60000) {
+export function withTimeout(promise, ms = 60000) {
   let t
   const limit = new Promise((_, reject) => { t = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'timeout' })), ms) })
   return Promise.race([promise, limit]).finally(() => clearTimeout(t))
