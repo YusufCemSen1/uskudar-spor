@@ -15,6 +15,7 @@ import Shop from './pages/Shop'
 import ProductDetail from './pages/ProductDetail'
 import Cart from './pages/Cart'
 import Checkout from './pages/Checkout'
+import PaymentsClosed from './pages/PaymentsClosed'
 import Profile from './pages/Profile'
 import Contact from './pages/Contact'
 import Admin from './pages/Admin'
@@ -50,13 +51,15 @@ function SiteClosedOverlay() {
 }
 
 const SITE_CLOSED = false
+// Sunucu tarafı fiyat doğrulaması ve sipariş kaydı tamamlanmadan açılmamalı
+const PAYMENTS_OPEN = false
 
 export default function App() {
   if (SITE_CLOSED) return <SiteClosedOverlay />
   return (
     <SiteProvider>
-      <StoreProvider>
-        <AuthProvider>
+      <AuthProvider>
+        <StoreProvider>
           <ShopProvider>
             <ToastProvider>
               <BrowserRouter>
@@ -74,7 +77,7 @@ export default function App() {
                   <Route path="/magaza"     element={<Shop />} />
                   <Route path="/magaza/:id" element={<ProductDetail />} />
                   <Route path="/sepet"      element={<Cart />} />
-                  <Route path="/odeme"      element={<Checkout />} />
+                  <Route path="/odeme"      element={PAYMENTS_OPEN ? <Checkout /> : <PaymentsClosed />} />
                   <Route path="/profil"     element={<Profile />} />
                   <Route path="/iletisim"   element={<Contact />} />
                   <Route path="/panel"      element={<Admin />} />
@@ -86,8 +89,8 @@ export default function App() {
               </BrowserRouter>
             </ToastProvider>
           </ShopProvider>
-        </AuthProvider>
-      </StoreProvider>
+        </StoreProvider>
+      </AuthProvider>
     </SiteProvider>
   )
 }

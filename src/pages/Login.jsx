@@ -64,8 +64,8 @@ export default function Login() {
         </div>
 
         <div style={{ background:'rgba(255,255,255,.04)', border:'1px solid var(--dark-border)', borderRadius:16, padding:'36px 32px', backdropFilter:'blur(16px)' }}>
-          <h2 style={{ fontFamily:'var(--font-display)', fontSize:38, color:'#fff', letterSpacing:2, marginBottom:6 }}>GİRİŞ YAP</h2>
-          <p style={{ color:'var(--dark-muted)', fontSize:13, marginBottom:28 }}>Hesabına erişmek için bilgilerini gir</p>
+          <h2 style={{ fontFamily:'var(--font-display)', fontSize:34, color:'#fff', letterSpacing:2, marginBottom:6 }}>YÖNETİCİ GİRİŞİ</h2>
+          <p style={{ color:'var(--dark-muted)', fontSize:13, marginBottom:28 }}>Üye girişi yenileniyor, kısa süre için kapalı.</p>
 
           <div style={{ display:'grid', gap:16 }}>
             <div>
@@ -94,8 +94,8 @@ export default function Login() {
           </div>
 
           <div style={{ textAlign:'center', marginTop:22, fontSize:13, color:'var(--dark-muted)' }}>
-            Hesabın yok mu?{' '}
-            <Link to="/kayit" style={{ color:'var(--green)', fontWeight:700, textDecoration:'none' }}>Üye Ol</Link>
+            Üye olmak mı istiyorsun?{' '}
+            <Link to="/kayit" style={{ color:'var(--green)', fontWeight:700, textDecoration:'none' }}>Başvuru yap</Link>
           </div>
         </div>
       </div>

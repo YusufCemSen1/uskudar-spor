@@ -4,7 +4,6 @@ import { db } from '../firebase'
 import { useAuth } from './AuthContext'
 
 const ShopContext = createContext(null)
-const BACKEND = 'https://uskudar-backend.onrender.com'
 
 function lsLoad(key, fallback) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback } catch { return fallback } }
 function lsSave(key, value) { try { localStorage.setItem(key, JSON.stringify(value)) } catch {} }
@@ -79,9 +78,6 @@ export function ShopProvider({ children }) {
 
   const clearCart = () => {
     _saveCart([])
-    if (currentUser) {
-      fetch(`${BACKEND}/api/cart/${currentUser.id}`, { method: 'DELETE' }).catch(() => {})
-    }
   }
 
   const cartCount = cart.reduce((s, i) => s + i.qty, 0)
