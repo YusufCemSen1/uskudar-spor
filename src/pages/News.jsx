@@ -1,9 +1,13 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useStore } from '../context/StoreContext'
+import NewsPhoto from '../components/NewsPhoto'
 
 const CATS = ['Tümü', 'Futbol', 'Basketbol', 'Voleybol', 'Masa Tenisi', 'Genel']
 
-function ImageGallery({ images, icon }) {
+const photoCount = (n) => n.imageIds?.length || n.images?.length || 0
+
+function ImageGallery({ images, icon, title }) {
   const [active, setActive] = useState(0)
   if (!images || images.length === 0) return (
     <div style={{ height:320, background:'linear-gradient(135deg,var(--green-dark),var(--green))', display:'flex', alignItems:'center', justifyContent:'center', fontSize:80, borderRadius:12 }}>
@@ -12,8 +16,8 @@ function ImageGallery({ images, icon }) {
   )
   return (
     <div style={{ borderRadius:12, overflow:'hidden' }}>
-      <div style={{ position:'relative', height:360 }}>
-        <img src={images[active]} alt="" style={{ width:'100%', height:'100%', objectFit:'cover' }} />
+      <div style={{ position:'relative' }}>
+        <NewsPhoto src={images[active] || images[0]} alt={title} className="news-photo-full" />
         {images.length > 1 && (
           <>
             <button onClick={() => setActive(a => (a-1+images.length)%images.length)}
@@ -38,30 +42,35 @@ function ImageGallery({ images, icon }) {
 }
 
 export default function News() {
-  const { news } = useStore()
+  const { news, loadNewsImages } = useStore()
+  const [params, setParams] = useSearchParams()
   const [cat, setCat] = useState('Tümü')
-  const [selected, setSelected] = useState(null)
+  // Açık haber adreste durur (?haber=...): bağlantı paylaşılabilir, geri tuşu çalışır
+  const selected = params.get('haber')
+  const openItem = selected ? news.find(x => String(x.id) === selected && x.published) : null
+
+  useEffect(() => { window.scrollTo(0, 0) }, [selected])
+  useEffect(() => { if (openItem) loadNewsImages(openItem).catch(() => {}) }, [openItem?.id, openItem?.imageIds?.length])
 
   const published = news.filter(n => n.published)
   const filtered = cat === 'Tümü' ? published : published.filter(n => n.category === cat)
 
-  if (selected) {
-    const n = news.find(x => x.id === selected)
-    if (!n) { setSelected(null); return null }
+  if (openItem) {
+    const n = openItem
     const images = n.images?.length ? n.images : (n.image ? [n.image] : [])
     return (
       <div>
         <div className="page-header">
           <div style={{ position:'relative', zIndex:1 }}>
             <div style={{ fontSize:12, fontWeight:800, color:'rgba(255,255,255,.7)', letterSpacing:2, marginBottom:8 }} className="anim-trackIn">{n.category}</div>
-            <h1 className="anim-trackIn delay-1" style={{ marginBottom:8 }}>{n.title}</h1>
+            <h1 className={`anim-trackIn delay-1 news-title${n.title.length > 80 ? ' is-long' : ''}`} style={{ marginBottom:8 }}>{n.title}</h1>
             <p className="anim-trackIn delay-2">📅 {n.date}</p>
           </div>
         </div>
         <div style={{ maxWidth:760, margin:'0 auto', padding:'32px 20px 60px' }}>
-          <div className="anim-ballIn"><ImageGallery images={images} icon={n.icon} /></div>
+          <div className="anim-ballIn"><ImageGallery key={n.id} images={images} icon={n.icon || '📰'} title={n.title} /></div>
           <div style={{ marginTop:28 }}>
-            <button className="btn btn-secondary btn-sm hover-lift" style={{ marginBottom:24 }} onClick={() => setSelected(null)}>← Haberlere Dön</button>
+            <button className="btn btn-secondary btn-sm hover-lift" style={{ marginBottom:24 }} onClick={() => setParams({})}>← Haberlere Dön</button>
             <p style={{ fontSize:16, lineHeight:1.9, color:'var(--text)', whiteSpace:'pre-wrap' }}>{n.content}</p>
           </div>
         </div>
@@ -91,22 +100,20 @@ export default function News() {
                 const thumb = n.images?.[0] || n.image
                 return (
                   <div key={n.id} className="news-card hover-lift anim-trackIn" style={{ animationDelay:`${i*.07}s`, borderRadius:14, overflow:'hidden', border:'1px solid var(--border)', cursor:'pointer', background:'#fff', boxShadow:'0 2px 12px rgba(0,0,0,.05)' }}
-                    onClick={() => setSelected(n.id)}>
-                    <div style={{ height:180, background:'linear-gradient(135deg,var(--green-dark),var(--green))', display:'flex', alignItems:'center', justifyContent:'center', overflow:'hidden', position:'relative' }}>
+                    onClick={() => setParams({ haber: n.id })}>
+                    <div style={{ height:210, background:'linear-gradient(135deg,var(--green-dark),var(--green))', display:'flex', alignItems:'center', justifyContent:'center', overflow:'hidden', position:'relative' }}>
                       {thumb
-                        ? <img src={thumb} alt={n.title} style={{ width:'100%', height:'100%', objectFit:'cover', transition:'transform .4s' }}
-                            onMouseOver={e => e.target.style.transform='scale(1.08)'} onMouseOut={e => e.target.style.transform='scale(1)'} />
+                        ? <NewsPhoto src={thumb} alt={n.title} />
                         : <span style={{ fontSize:52, animation:'float 3s ease-in-out infinite' }}>{n.icon}</span>
                       }
-                      {n.images?.length > 1 && (
-                        <div style={{ position:'absolute', top:10, right:10, background:'rgba(0,0,0,.6)', color:'#fff', fontSize:10, padding:'2px 8px', borderRadius:10, fontWeight:700 }}>📷 {n.images.length}</div>
+                      {photoCount(n) > 1 && (
+                        <div style={{ position:'absolute', top:10, right:10, background:'rgba(0,0,0,.6)', color:'#fff', fontSize:10, padding:'2px 8px', borderRadius:10, fontWeight:700 }}>📷 {photoCount(n)}</div>
                       )}
-                      <div style={{ position:'absolute', bottom:0, left:0, right:0, height:60, background:'linear-gradient(transparent,rgba(0,0,0,.4))' }} />
                     </div>
                     <div style={{ padding:'16px 18px 18px' }}>
                       <span style={{ background:'var(--green-pale)', color:'var(--green-dark)', fontSize:10, fontWeight:800, padding:'3px 9px', borderRadius:12, letterSpacing:.5 }}>{n.category}</span>
                       <div style={{ fontWeight:800, fontSize:15, marginTop:10, lineHeight:1.35, color:'var(--text)' }}>{n.title}</div>
-                      <div style={{ fontSize:12, color:'var(--text-muted)', marginTop:6, lineHeight:1.6 }}>{n.content?.slice(0,90)}...</div>
+                      <div style={{ fontSize:12, color:'var(--text-muted)', marginTop:6, lineHeight:1.6 }}>{n.content?.slice(0,90)}{n.content?.length > 90 ? '…' : ''}</div>
                       <div style={{ marginTop:12, fontSize:11, color:'var(--text-muted)', display:'flex', alignItems:'center', gap:5 }}>📅 {n.date}</div>
                     </div>
                   </div>

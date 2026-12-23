@@ -137,7 +137,7 @@ export default function BranchDetail() {
               ) : (
                 <div style={{ display: 'grid', gap: 16 }}>
                   {branchNews.map(n => (
-                    <Link key={n.id} to="/haberler" style={{ textDecoration: 'none' }}>
+                    <Link key={n.id} to={`/haberler?haber=${n.id}`} style={{ textDecoration: 'none' }}>
                       <div style={{ display: 'flex', gap: 16, background: '#fff', borderRadius: 12, overflow: 'hidden', border: '1px solid var(--border)', boxShadow: '0 2px 12px rgba(0,0,0,.05)', transition: 'box-shadow .2s' }}
                         onMouseOver={e => e.currentTarget.style.boxShadow = `0 8px 24px ${meta.color}22`}
                         onMouseOut={e => e.currentTarget.style.boxShadow = '0 2px 12px rgba(0,0,0,.05)'}>
