@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react'
 import { doc, onSnapshot, setDoc, getDoc } from 'firebase/firestore'
 import { db } from '../firebase'
-import { createNews, editNews, removeNews, hydrate, loadImage, loadImages } from '../lib/newsStore'
+import { createNews, editNews, publishNews, removeNews, hydrate, loadImage, loadImages } from '../lib/newsStore'
 
 const StoreContext = createContext(null)
 
@@ -111,6 +111,7 @@ export function StoreProvider({ children }) {
   const applyNews  = (items) => { setNewsItems(items); lsSave('usk_news', items) }
   const addNews    = async (form) => applyNews(await createNews(form, DEFAULT_NEWS))
   const updateNews = async (id, form) => applyNews(await editNews(id, form, DEFAULT_NEWS))
+  const setNewsPublished = async (id, published) => applyNews(await publishNews(id, published, DEFAULT_NEWS))
   const deleteNews = async (item) => applyNews(await removeNews(item, DEFAULT_NEWS))
   const loadNewsImages = async (item) => {
     if (!item.imageIds) return item.images?.length ? item.images : (item.image ? [item.image] : [])
@@ -158,7 +159,7 @@ export function StoreProvider({ children }) {
 
   return (
     <StoreContext.Provider value={{
-      news, addNews, updateNews, deleteNews, loadNewsImages,
+      news, addNews, updateNews, setNewsPublished, deleteNews, loadNewsImages,
       products, addProduct, updateProduct, deleteProduct,
       members, addMember, updateMember, deleteMember,
       contact, updateContact,

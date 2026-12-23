@@ -67,6 +67,7 @@ export default function Navbar() {
           <span>📍 Üsküdar, İstanbul</span>
         </div>
         <div className="topbar-right">
+          {isAdmin && <Link to="/panel" style={{ background: 'var(--green)', color: '#fff', fontSize: 12, fontWeight: 700, textDecoration: 'none', padding: '5px 12px', borderRadius: 20 }}>⚙️ Yönetim Paneli</Link>}
           {currentUser ? (
             <div style={{ position: 'relative' }} ref={dropRef}>
               <button onClick={() => setProfileOpen(!profileOpen)}
@@ -183,6 +184,12 @@ export default function Navbar() {
                 {l.label}
               </NavLink>
             ))}
+            {currentUser && (
+              <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid #eee' }}>
+                {isAdmin && <NavLink to="/panel" className={({ isActive }) => 'mobile-nav-link' + (isActive ? ' active' : '')} onClick={() => setMenuOpen(false)}>⚙️ Yönetim Paneli</NavLink>}
+                <NavLink to="/profil" className={({ isActive }) => 'mobile-nav-link' + (isActive ? ' active' : '')} onClick={() => setMenuOpen(false)}>👤 Profilim</NavLink>
+              </div>
+            )}
             <div style={{ marginTop: 24, paddingTop: 20, borderTop: '1px solid #eee', display: 'flex', gap: 10 }}>
               {currentUser ? (
                 <button onClick={() => { handleLogout(); setMenuOpen(false) }} style={{ flex: 1, padding: '10px', background: '#fee', border: '1px solid #fcc', borderRadius: 8, color: '#e53935', fontWeight: 700, cursor: 'pointer', fontSize: 14 }}>🚪 Çıkış Yap</button>
