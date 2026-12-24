@@ -941,10 +941,12 @@ function FixturesTab() {
 
 // ── ANA PANEL ────────────────────────────────────────────────────────────────
 export default function Admin() {
-  const { isAdmin, logout, currentUser } = useAuth()
+  const { isAdmin, ready, logout, currentUser } = useAuth()
   const { settings } = useSite()
   const navigate = useNavigate()
   const [tab, setTab] = useState('news')
+
+  if (!ready) return <div style={{ minHeight:'60vh', display:'flex', alignItems:'center', justifyContent:'center', color:'var(--text-muted)' }}>Yükleniyor…</div>
 
   if (!isAdmin) return (
     <div style={{ minHeight:'60vh', display:'flex', alignItems:'center', justifyContent:'center' }}>

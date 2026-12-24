@@ -31,7 +31,7 @@ export function ShopProvider({ children }) {
         const d = snap.data().items || []
         setCart(d); lsSave('usk_cart', d)
       }
-    })
+    }, () => {})
 
     userUnsub.current = onSnapshot(doc(db, 'userData', uid), (snap) => {
       if (snap.exists()) {
@@ -40,7 +40,7 @@ export function ShopProvider({ children }) {
         if (d.orders)    { setOrders(d.orders);       lsSave('usk_orders', d.orders) }
         if (d.addresses) { setAddresses(d.addresses); lsSave('usk_addresses', d.addresses) }
       }
-    })
+    }, () => {})
   }, [currentUser?.id])
 
   const _saveCart = (items) => {

@@ -19,7 +19,7 @@ const DarkInput = ({ type='text', value, onChange, onKeyDown, placeholder, right
 }
 
 export default function Login() {
-  const { login } = useAuth()
+  const { login, resetPassword } = useAuth()
   const { settings, effectiveLogo } = useSite()
   const toast = useToast()
   const navigate = useNavigate()
@@ -28,20 +28,20 @@ export default function Login() {
   const [loading, setLoading] = useState(false)
   const [logoErr, setLogoErr] = useState(false)
 
-  const handleSubmit = () => {
-    if (!form.email || !form.password) { toast('Tüm alanları doldurun.', 'error'); return }
+  const handleSubmit = async () => {
+    if (loading) return
+    if (!form.email || !form.password) { toast('E-posta ve şifrenizi yazın.', 'error'); return }
     setLoading(true)
-    setTimeout(() => {
-      const result = login(form.email, form.password)
-      if (result.success) {
-        toast(`Hoş geldiniz, ${result.user.name.split(' ')[0]}!`)
-        if (result.user.role === 'admin') navigate('/panel')
-        else navigate('/')
-      } else {
-        toast(result.message || 'Giriş başarısız.', 'error')
-      }
-      setLoading(false)
-    }, 400)
+    const result = await login(form.email, form.password)
+    setLoading(false)
+    if (result.success) { toast(`Hoş geldiniz, ${result.user.name.split(' ')[0]}!`); navigate('/panel') }
+    else toast(result.message, 'error')
+  }
+
+  const handleReset = async () => {
+    if (!form.email) { toast('Önce e-posta adresinizi yazın.', 'error'); return }
+    const result = await resetPassword(form.email)
+    toast(result.success ? 'Bu e-posta kayıtlıysa şifre yenileme bağlantısı gönderildi.' : result.message, result.success ? 'success' : 'error')
   }
 
   return (
@@ -91,6 +91,7 @@ export default function Login() {
               onMouseOut={e => { if (!loading) e.currentTarget.style.background = 'var(--green)' }}>
               {loading ? 'Giriş yapılıyor...' : 'Giriş Yap →'}
             </button>
+            <button onClick={handleReset} style={{ background:'none', border:'none', color:'var(--dark-muted)', fontSize:13, textDecoration:'underline', cursor:'pointer', padding:6 }}>Şifremi unuttum</button>
           </div>
 
           <div style={{ textAlign:'center', marginTop:22, fontSize:13, color:'var(--dark-muted)' }}>
