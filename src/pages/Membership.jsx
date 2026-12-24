@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useStore } from '../context/StoreContext'
 import { useApplication } from '../hooks/useApplication'
+import TrapField from '../components/TrapField'
 import { BRANCHES } from '../lib/applications'
 
 const STEPS = [
@@ -20,7 +21,7 @@ const FAQS = [
 
 export default function Membership() {
   const { contact } = useStore()
-  const { field, submit, sending } = useApplication()
+  const { field, submit, sending, trapRef } = useApplication()
   const [activeTab, setActiveTab] = useState('apply')
   const [openFaq, setOpenFaq] = useState(null)
   const tel = (contact.phone || '').replace(/\D/g, '')
@@ -98,6 +99,7 @@ export default function Membership() {
             <p style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6, margin: '6px 0 18px' }}>
               TC kimlik numarası, kimlik fotoğrafı veya sağlık belgesi göndermeyin. Gerekli belgeleri başvurunuz onaylandıktan sonra kulüp merkezinde teslim alırız.
             </p>
+            <TrapField ref={trapRef} />
             <button type="submit" className="btn btn-primary btn-ripple" style={{ minWidth: 200, height: 46, justifyContent: 'center', fontSize: 15 }} disabled={sending}>{sending ? 'Gönderiliyor…' : 'Başvuruyu Gönder'}</button>
           </form>
         )}

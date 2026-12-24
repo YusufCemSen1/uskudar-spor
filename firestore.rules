@@ -26,12 +26,31 @@ service cloud.firestore {
         && d.status == 'pending';
     }
 
+    // Bot koruması: her başvuru sayacı bir artırmak zorunda, sayaç saatte 30'u geçemez
+    function countedApplication(id) {
+      return isApplication(id)
+        && getAfter(/databases/$(database)/documents/sayac/basvuru).data.last == id;
+    }
+    function isNextCount() {
+      let d = request.resource.data;
+      let newHour = resource == null || request.time >= resource.data.start + duration.value(1, 'h');
+      return d.keys().hasOnly(['start', 'count', 'last'])
+        && d.last is string && d.last.size() <= 60
+        && ((newHour && d.start == request.time && d.count == 1)
+          || (!newHour && d.start == resource.data.start
+            && d.count == resource.data.count + 1 && d.count <= 30));
+    }
+
     // Site içeriği herkese açık; üyeler, başvurular ve yedek yalnızca yöneticiye
     match /store/{id} {
       allow get: if isAdmin()
         || (id != 'members' && id != 'news_yedek' && !id.matches('basvuru-.*'));
       allow list, update, delete: if isAdmin();
-      allow create: if isAdmin() || isApplication(id);
+      allow create: if isAdmin() || countedApplication(id);
+    }
+    match /sayac/basvuru {
+      allow get: if true;
+      allow create, update: if isNextCount();
     }
     match /site/{id} {
       allow get: if true;
