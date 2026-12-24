@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useSite } from '../context/SiteContext'
 import { useApplication } from '../hooks/useApplication'
 import { BRANCHES } from '../lib/applications'
+import TrapField from '../components/TrapField'
 
 const DarkInput = ({ type='text', value, onChange, placeholder, children, style={}, ...rest }) => {
   const [focused, setFocused] = useState(false)
@@ -35,7 +36,7 @@ const Label = ({ children, htmlFor }) => (
 
 export default function Register() {
   const { effectiveLogo } = useSite()
-  const { field, submit, sending } = useApplication()
+  const { field, submit, sending, trapRef } = useApplication()
   const [logoError, setLogoError] = useState(false)
 
   return (
@@ -75,6 +76,7 @@ export default function Register() {
               <Label htmlFor="brans">Branş</Label>
               <DarkSelect id="brans" {...field('branch')} options={BRANCHES} />
             </div>
+            <TrapField ref={trapRef} />
           </form>
 
           <button type="submit" form="basvuru" disabled={sending}

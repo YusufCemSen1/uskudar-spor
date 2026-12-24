@@ -7,6 +7,7 @@ import { useToast } from '../components/Toast'
 import { ConfirmProvider, useConfirm } from '../components/ConfirmDialog'
 import { prepareNewsImage, saveErrorMessage } from '../lib/newsStore'
 import { removeMember, removeOldPasswords, setMemberStatus, watchOldPasswords } from '../lib/applications'
+import { downloadBackup } from '../lib/backup'
 
 const TABS = [
   { id: 'news',     label: '📰 Haberler' },
@@ -562,6 +563,30 @@ function Section({ title, children, defaultOpen = false }) {
   )
 }
 
+function BackupCard() {
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  const download = async () => {
+    setBusy(true)
+    try {
+      const size = await downloadBackup()
+      toast(`Yedek indirildi ✓ (${(size / 1048576).toLocaleString('tr', { maximumFractionDigits: 1 })} MB)`)
+    } catch (err) {
+      toast(err?.code === 'permission-denied' ? 'Yedek alınamadı: oturumunuz kapanmış olabilir, yeniden giriş yapın.' : 'Yedek alınamadı. İnternetinizi kontrol edip tekrar deneyin.', 'error')
+    }
+    setBusy(false)
+  }
+  return (
+    <div style={{ display:'flex', flexWrap:'wrap', gap:14, alignItems:'center', justifyContent:'space-between', background:'var(--gray-bg)', border:'1px solid var(--border)', borderRadius:10, padding:'14px 18px', marginBottom:20 }}>
+      <div style={{ flex:'1 1 260px' }}>
+        <div style={{ fontWeight:800, fontSize:14 }}>Yedek</div>
+        <div style={{ fontSize:12, color:'var(--text-muted)', lineHeight:1.6, marginTop:4 }}>Haberler, ürünler, maçlar, kadro, üyeler ve ayarlar tek dosyada iner. İçinde üye bilgileri var, dosyayı kimseyle paylaşmayın.</div>
+      </div>
+      <button className="btn btn-secondary" onClick={download} disabled={busy}>{busy ? 'Hazırlanıyor…' : 'Yedek indir'}</button>
+    </div>
+  )
+}
+
 function SiteTab() {
   const { settings, updateSettings, updateBranch, updateAbout } = useSite()
   const { contact, updateContact } = useStore()
@@ -636,6 +661,8 @@ function SiteTab() {
         <h3 style={{ margin:0 }}>⚙️ Site Ayarları</h3>
         <button className="btn btn-primary" onClick={saveAll}>💾 Tümünü Kaydet</button>
       </div>
+
+      <BackupCard />
 
       {/* 1 — Temel Bilgiler */}
       <Section title="🏷️ Temel Bilgiler" defaultOpen>
